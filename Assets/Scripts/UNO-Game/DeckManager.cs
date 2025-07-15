@@ -28,8 +28,15 @@ public class DeckManager : MonoBehaviour
 
     public void InitializeDeck()
     {
-        // Create deck using cardDatabase
         deck = cardDatabase.CreateFullDeck();
+        // Initialize wild cards with default color
+        foreach (Card card in deck)
+        {
+            if (card.IsWild)
+            {
+                card.ChangeColor("Black"); // Or your default color
+            }
+        }
         ShuffleDeck();
         Debug.Log($"Deck initialized with {deck.Count} cards.");
     }

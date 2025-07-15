@@ -1,40 +1,33 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using Random = UnityEngine.Random; // Clarify Random usage
+using Random = UnityEngine.Random; 
 
 public class Menu : MonoBehaviour
 {
     [SerializeField] public RectTransform canvasTransform;
     public GameObject setupCan;
-    public Toggle[] aiPlayerToggles; // Using Toggle array for cleaner access  
+    public Toggle[] aiPlayerToggles; 
 
     private float scrollTimer = 0;
-    private const float SCROLL_SPEED = 0.5f; // Adjust as needed   
-    [SerializeField] float xOffset = -150f; // Horizontal offset between cards
+    private const float SCROLL_SPEED = 0.5f;
+    [SerializeField] float xOffset = -150f; 
     [SerializeField] int minAmountOfCard = 6;
-    private float cardWidth; // Width of a single card
-    private float scrollStartX; // Starting X position for cards    
-
-
-    // Temporary list for scrolling card GameObjects - should ideally be managed by UIManager
+    private float cardWidth; 
+    private float scrollStartX; 
     private List<RectTransform> scrollingCards = new List<RectTransform>();
 
     void Start()
-    {
-        // Initialize AI player toggles and get number of AI players
+    {        
         foreach (Toggle toggle in aiPlayerToggles)
         {
             toggle.onValueChanged.AddListener(OnAIToggleChanged);
-        }
-
-        // Initialize UI for menu scrolling cards (moved from old methods)
+        }        
         InitializeMenuCards();
     }
 
     void Update()
-    {
-        // Simple scrolling animation (can be moved to a dedicated MenuAnimator)
+    {        
         scrollTimer += Time.deltaTime;
         if (scrollTimer >= SCROLL_SPEED)
         {
@@ -65,7 +58,7 @@ public class Menu : MonoBehaviour
         ).GetComponent<RectTransform>();
 
         cardWidth = sampleCard.rect.width;
-        Destroy(sampleCard.gameObject); // Remove temporary card
+        Destroy(sampleCard.gameObject); 
 
         // Calculate starting position (left edge + half card width)
         scrollStartX = -canvasTransform.rect.width / 2 + cardWidth / 2;

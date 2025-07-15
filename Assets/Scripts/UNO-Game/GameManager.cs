@@ -1,4 +1,3 @@
-// GameManager.cs
 using System.Collections;
 using UnityEngine;
 
@@ -45,10 +44,13 @@ public class GameManager : MonoBehaviour
         do
         {
             firstDiscardCard = deckManager.DrawCard();
-        } while (firstDiscardCard.Type != CardType_UNO.Number);
+        } while (firstDiscardCard.Type == CardType_UNO.Wild ||
+                 firstDiscardCard.Type == CardType_UNO.WildDrawFour); // Exclude wilds
+
         if (firstDiscardCard != null)
         {
             deckManager.DiscardCard(firstDiscardCard);
+            CurrentColor = firstDiscardCard.Color; // Set initial color
             uiManager.UpdateDiscardPileDisplay(firstDiscardCard);
         }
 
@@ -63,7 +65,7 @@ public class GameManager : MonoBehaviour
             currentPlayer = turnManager.GetCurrentPlayer();
             if (currentPlayer == null) break;
 
-            // Handle skip status at start of turn
+            // Handle skip status
             if (currentPlayer.SkipStatus)
             {
                 Debug.Log($"{currentPlayer.Name} is skipped this turn.");
@@ -152,11 +154,8 @@ public class GameManager : MonoBehaviour
         Card drawnCard = deckManager.DrawCard();
         if (drawnCard != null)
         {
-            aiPlayer.AddCard(drawnCard);
-            // uiManager.UpdateAiHandDisplay(aiPlayer); // Update AI display if any
-        }
-        // AI's turn ends after drawing (simplified)
-        // uiManager.SetHumanPlayerMadeMove(true); // If AI turn is tied to this flag for loop
+            aiPlayer.AddCard(drawnCard);            
+        }        
     }
 
     // Example methods for special card effects handled by EffectManager
@@ -186,18 +185,14 @@ public class GameManager : MonoBehaviour
             {
                 Card drawn = deckManager.DrawCard();
                 if (drawn != null) nextPlayer.AddCard(drawn);
-            }
-            // uiManager.UpdatePlayerHandDisplay(nextPlayer);
+            }            
         }
     }
 
     public void SetWildColor(string color)
     {
-        CurrentColor = color;
-        // Set the active game color after a wild card is played
-        // This would affect subsequent playability checks
-        uiManager.DisplayDialogue($"Wild color set to {color}!");
-        // Example: DeckManager.Instance.SetCurrentGameColor(color);
+        CurrentColor = color;        
+        uiManager.DisplayDialogue($"Wild color set to {color}!");        
     }
 
     public void CompleteWildCardSelection(string color)
@@ -211,9 +206,7 @@ public class GameManager : MonoBehaviour
             Card topCard = discardPile[^1];
             topCard.ChangeColor(color);
             uiManager.UpdateDiscardPileDisplay(topCard);
-        }
-
-        // Additional wild card logic here
-        SetWildColor(color); // Ensure game state updates
+        }       
+        SetWildColor(color); 
     }
 }

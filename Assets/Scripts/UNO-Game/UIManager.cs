@@ -1,24 +1,20 @@
-// UIManager.cs
 using UnityEngine;
-using TMPro; // Assuming TextMeshPro for text elements
-using UnityEngine.UI; // For UI components
+using TMPro; 
+using UnityEngine.UI; 
 
 public class UIManager : MonoBehaviour
-{
-    // Public UI element references (set in inspector)
+{    
     [SerializeField] private TMP_Text dialogueText;
     [SerializeField] private Transform playerHandContentHolder;
-    [SerializeField] private Image discardPileImage; // Or a more complex setup for 3D card
+    [SerializeField] private Image discardPileImage; 
     [SerializeField] private GameObject wildColorChooserPanel;
     [SerializeField] private Button[] wildColorButtons;
     [SerializeField] private GameObject pausePanel;
     [SerializeField] private GameObject gameOverPanel;
-    [SerializeField] private TMP_Text winnerNameText;
-
-    // Assumed reference to CardManager for creating visual cards
+    [SerializeField] private TMP_Text winnerNameText;    
     [SerializeField] private CardManager cardManager;
+    private Card pendingWildCard;
 
-    // Internal state to manage human player input
     private bool humanPlayerMadeMove = false;
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
@@ -145,9 +141,20 @@ public class UIManager : MonoBehaviour
             if (button != null) button.interactable = true;
         }
 
-        // Notify game system of color choice
-        GameManager.Instance.SetWildColor(chosenColor);
-        SetHumanPlayerMadeMove(true);
+        if (pendingWildCard != null)
+        {
+            // Update card color and play
+            pendingWildCard.ChangeColor(chosenColor);
+            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
+            if (currentPlayer != null)
+            {
+                currentPlayer.PlaySelectedCard(pendingWildCard);
+                SetHumanPlayerMadeMove(true);
+                UpdatePlayerHandDisplay(currentPlayer);
+                UpdateDiscardPileDisplay(DeckManager.Instance.TopDiscardCard);
+            }
+            pendingWildCard = null;
+        }
     }
 
     public void ShowPauseMenu(bool show)
@@ -164,12 +171,18 @@ public class UIManager : MonoBehaviour
     public void OnHumanPlayerCardClicked(Card card)
     {
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
-        if (currentPlayer != null && currentPlayer.CanPlayOn(DeckManager.Instance.TopDiscardCard))
+        if (currentPlayer == null) return;
+
+        if (card.IsWild)
+        {
+            // Store card and show color selector
+            pendingWildCard = card;
+            ShowWildColorChooser();
+        }
+        else if (currentPlayer.CanPlayOn(DeckManager.Instance.TopDiscardCard))
         {
             currentPlayer.PlaySelectedCard(card);
             SetHumanPlayerMadeMove(true);
-
-            // Update UI immediately
             UpdatePlayerHandDisplay(currentPlayer);
             UpdateDiscardPileDisplay(DeckManager.Instance.TopDiscardCard);
         }

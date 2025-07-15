@@ -1,30 +1,26 @@
 using UnityEngine;
-using System.Collections.Generic; // Added for player list
+using System.Collections.Generic;
 
 public class TurnManager : MonoBehaviour
-{
-    // [SerializeField] private GameFlowManager gameFlowManager; // Dependency
-
-    private bool reverseDirection = false; // Renamed for clarity
+{    
+    private bool reverseDirection = false; 
     private int currentPlayerIndex = 0;
-    private List<IPlayer> players; // Needs to be set by PlayerManager or GameFlowManager
+    private List<IPlayer> players; 
 
     public int CurrentPlayerIndex => currentPlayerIndex;
     public bool IsReverseDirection => reverseDirection;
 
-    public void Initialize(List<IPlayer> gamePlayers) // Initialize with players
+    public void Initialize(List<IPlayer> gamePlayers) 
     {
         players = gamePlayers;
-        currentPlayerIndex = 0; // Start with the first player
+        currentPlayerIndex = 0; 
         reverseDirection = false;
         Debug.Log("TurnManager initialized.");
     }
 
     public void StartGame()
     {
-        Debug.Log("TurnManager: Game started. Current player: " + players[currentPlayerIndex].Name);
-        // Trigger the first player's turn (via GameFlowManager)
-        // gameFlowManager.StartPlayerTurn(players[currentPlayerIndex]);
+        Debug.Log("TurnManager: Game started. Current player: " + players[currentPlayerIndex].Name);        
     }
 
     public void NextTurn()
@@ -47,9 +43,7 @@ public class TurnManager : MonoBehaviour
                 currentPlayerIndex = 0;
             }
         }
-        Debug.Log("Next turn. Current player: " + players[currentPlayerIndex].Name);
-        // Notify GameFlowManager to start the new player's turn
-        // gameFlowManager.StartPlayerTurn(players[currentPlayerIndex]);
+        Debug.Log("Next turn. Current player: " + players[currentPlayerIndex].Name);        
     }
 
     public void ReverseDirection()
