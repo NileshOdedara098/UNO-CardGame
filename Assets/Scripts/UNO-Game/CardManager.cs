@@ -25,7 +25,7 @@ public class CardManager : MonoBehaviour
         CardData_UNO data = GameManager.Instance.CardDB.GetCardData(card.Number, card.Color);
         if (data == null)
         {
-            Debug.LogError($"CardData for {card.Color} {card.Number} not found!");
+            Debug.LogError($"CardData for {card.Color} {card.Number} {card.Type} not found!");
             return null;
         }        
 
@@ -51,7 +51,7 @@ public class CardManager : MonoBehaviour
         {
             middleText = card.Number.ToString();
         }
-        else if (card.Type != CardType_UNO.DrawTwo && card.Type != CardType_UNO.WildDrawFour)
+        else if (card.Type != CardType_UNO.Wild_DrawTwo && card.Type != CardType_UNO.Wild_DrawFour)
         {
             cornerImage = GetActionSprite(card.Type);
             middleImageSprite = cornerImage;
@@ -71,7 +71,7 @@ public class CardManager : MonoBehaviour
             cardBgImage: data.sprite,
             middleImageColor: middleColor,
             cornerText: cornerText,
-            middleImageSizeDelta: card.Type == CardType_UNO.Wild ? new Vector2(200f, 200f) : new Vector2(100f, 100f),
+            middleImageSizeDelta: card.Type == CardType_UNO.Wild_ColorChange ? new Vector2(200f, 200f) : new Vector2(100f, 100f),
             middleText: middleText,
             cornerImage: cornerImage,
             middleImageSprite: middleImageSprite
@@ -84,9 +84,9 @@ public class CardManager : MonoBehaviour
         {
             CardType_UNO.Skip => GameManager.Instance.CardDB.SkipSignSprite,
             CardType_UNO.Reverse => GameManager.Instance.CardDB.ReverseSignSprite,
-            CardType_UNO.Wild => GameManager.Instance.CardDB.ColorChangeSprite,
-            CardType_UNO.DrawTwo => GameManager.Instance.CardDB.DrawTwoCardsSprite,
-            CardType_UNO.WildDrawFour => GameManager.Instance.CardDB.DrawFourCardsSprite,
+            CardType_UNO.Wild_ColorChange => GameManager.Instance.CardDB.ColorChangeSprite,
+            CardType_UNO.Wild_DrawTwo => GameManager.Instance.CardDB.DrawTwoCardsSprite,
+            CardType_UNO.Wild_DrawFour => GameManager.Instance.CardDB.DrawFourCardsSprite,
             _ => null
         };
     }

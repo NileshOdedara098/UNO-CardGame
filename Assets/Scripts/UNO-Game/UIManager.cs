@@ -1,16 +1,23 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+[Serializable]
+public class AiPlayerProfiles
+{
+    public GameObject AIPlayerProfileGO;
+    public TMP_Text AIPlayerNamesTexts;
+    public TMP_Text AIPlayerHandTexts;
+}
+
 public class UIManager : MonoBehaviour
 {
     [SerializeField] private TMP_Text dialogueText;
     [SerializeField] private Transform playerHandContentHolder;
 
-    // Add pooling for better performance
-    private Queue<GameObject> cardPool = new Queue<GameObject>();
     [SerializeField] private Transform discardPileContainer;
     private GameObject currentDiscardCardView;
 
@@ -19,6 +26,10 @@ public class UIManager : MonoBehaviour
     [SerializeField] private Canvas pausePanel;
     [SerializeField] private Canvas gameOverPanel;
     [SerializeField] private TMP_Text winnerNameText;
+
+    [Header("AI Player UI")]
+    public List<AiPlayerProfiles> aiPlayerProfiles = new List<AiPlayerProfiles>();
+
     private Card pendingWildCard;
 
     private bool humanPlayerMadeMove = false;
@@ -37,8 +48,7 @@ public class UIManager : MonoBehaviour
         // Add listeners to wild color buttons
         for (int i = 0; i < wildColorButtons.Length; i++)
         {
-            int colorIndex = i; // Capture for lambda
-            wildColorButtons[i].onClick.AddListener(() => OnWildColorChosen(colorIndex));
+            wildColorButtons[i].onClick.AddListener(() => OnWildColorChosen(i));            
         }
         currentDiscardCardView = null;
         Debug.Log("UIManager Initialized.");
@@ -92,7 +102,7 @@ public class UIManager : MonoBehaviour
         currentDiscardCardView = CardManager.Instance.CreateCardView(topCard, discardPileContainer);
         if (currentDiscardCardView == null)
         {
-            Debug.LogError($"[UIManager] Could not create CardView for {topCard.Color} {topCard.Number}");
+            Debug.LogError($"[UIManager] Could not create CardView for {topCard.Color} {topCard.Number} {topCard.Type}");
             return;
         }
 
@@ -130,16 +140,17 @@ public class UIManager : MonoBehaviour
 
     public void ShowWildColorChooser()
     {
-        wildColorChooserPanel.SetActive(true);
 
         // Disable card interactions while color chooser is active
         foreach (Transform card in playerHandContentHolder)
         {
-            Button button = card.GetComponentInChildren<Button>();
-            if (button != null) button.interactable = false;
+            Card_UI card_UI = card.GetComponentInChildren<Card_UI>();
+            if (card_UI != null)
+                card_UI.CardButtonRef.interactable = false;
         }
 
         // Enable color buttons
+        wildColorChooserPanel.SetActive(true);
         foreach (Button button in wildColorButtons)
         {
             button.interactable = true;
@@ -169,7 +180,7 @@ public class UIManager : MonoBehaviour
         if (pendingWildCard != null)
         {
             // Update card color and play
-            pendingWildCard.ChangeColor(chosenColor);
+            GameManager.Instance.ChangeColor(chosenColor);
             var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
             if (currentPlayer != null)
             {
@@ -198,18 +209,12 @@ public class UIManager : MonoBehaviour
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null) return;
 
-        if (!currentPlayer.CanPlayCard(card))
-        {
-            Debug.Log("Invalid card selected!");
-            return;
-        }
-
         if (card.IsWild)
         {
             pendingWildCard = card;
             ShowWildColorChooser();
         }
-        else  // Remove the extra CanPlayOn check
+        else
         {
             currentPlayer.PlaySelectedCard(card);
             SetHumanPlayerMadeMove(true);

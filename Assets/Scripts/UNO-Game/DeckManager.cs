@@ -25,11 +25,16 @@ public class DeckManager : MonoBehaviour
         if (deck.Count == 0)
         {
             ResetDeckFromDiscard();
-            if (deck.Count == 0) return null;
+            if (deck.Count == 0)
+            {
+                Debug.LogError("Deck is empty after reset attempt");
+                return null;
+            }
         }
 
         Card drawnCard = deck[0];
         deck.RemoveAt(0);
+        Debug.Log($"{drawnCard.Color} {drawnCard.Number} drawn");
         return drawnCard;
     }
 

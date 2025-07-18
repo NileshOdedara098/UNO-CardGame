@@ -34,6 +34,11 @@ public class GameManager : MonoBehaviour
         StartGameFlow();
     }
 
+    public void ChangeColor(string newColor)
+    {
+        CurrentColor  = newColor;
+    }
+
     private IPlayer currentPlayer;
 
     public void StartGameFlow()
@@ -50,8 +55,8 @@ public class GameManager : MonoBehaviour
         {
             firstDiscardCard = deckManager.DrawCard();
             if (firstDiscardCard != null &&
-                firstDiscardCard.Type != CardType_UNO.Wild &&
-                firstDiscardCard.Type != CardType_UNO.WildDrawFour)
+                firstDiscardCard.Type != CardType_UNO.Wild_ColorChange &&
+                firstDiscardCard.Type != CardType_UNO.Wild_DrawFour)
             {
                 break;
             }
@@ -135,9 +140,16 @@ public class GameManager : MonoBehaviour
 
     public void ProcessPlayedCard(IPlayer player, Card card)
     {
+        // Add validation
+        if (player == null || card == null)
+        {
+            Debug.LogError("Invalid player or card in ProcessPlayedCard");
+            return;
+        }
+
         deckManager.DiscardCard(card);
         uiManager.UpdateDiscardPileDisplay(card);
-        ApplyCardEffect(player, card); // Directly call effect handling
+        ApplyCardEffect(player, card);
     }
 
     private void ApplyCardEffect(IPlayer player, Card card)
@@ -152,15 +164,15 @@ public class GameManager : MonoBehaviour
                 Debug.Log($"Applying Reverse effect by {player.Name}'s play.");
                 ReverseGameDirection();
                 break;
-            case CardType_UNO.DrawTwo:
+            case CardType_UNO.Wild_DrawTwo:
                 Debug.Log($"Applying Draw Two effect by {player.Name}'s play.");
                 DrawCardsToNextPlayer(2);
                 break;
-            case CardType_UNO.Wild:
+            case CardType_UNO.Wild_ColorChange:
                 Debug.Log($"Applying Wild effect by {player.Name}'s play. Color chosen: {card.Color}");
                 SetWildColor(card.Color);
                 break;
-            case CardType_UNO.WildDrawFour:
+            case CardType_UNO.Wild_DrawFour:
                 Debug.Log($"Applying Wild Draw Four effect by {player.Name}'s play. Color chosen: {card.Color}");
                 DrawCardsToNextPlayer(4);
                 SetWildColor(card.Color);
@@ -177,7 +189,7 @@ public class GameManager : MonoBehaviour
         Card drawnCard = deckManager.DrawCard();
         if (drawnCard != null)
         {
-            aiPlayer.AddCard(drawnCard);
+            aiPlayer.AddCard(drawnCard);            
         }
     }
 
@@ -217,19 +229,5 @@ public class GameManager : MonoBehaviour
         CurrentColor = color;
         uiManager.DisplayDialogue($"Wild color set to {color}!");
     }
-
-    public void CompleteWildCardSelection(string color)
-    {
-        // Get discard pile from DeckManager
-        var discardPile = deckManager.DiscardPile;
-
-        // Update the played card's color
-        if (discardPile.Count > 0)
-        {
-            Card topCard = discardPile[^1];
-            topCard.ChangeColor(color);
-            uiManager.UpdateDiscardPileDisplay(topCard);
-        }
-        SetWildColor(color);
-    }
+    
 }

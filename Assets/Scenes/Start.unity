@@ -6255,7 +6255,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -121014, y: -60962.5}
+  m_AnchoredPosition: {x: -355023, y: -179687.5}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1150853621
@@ -6881,7 +6881,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -16530, y: 0}
+  m_AnchoredPosition: {x: -295800, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1187555849
@@ -8838,12 +8838,25 @@ MonoBehaviour:
   wildColorChooserPanel: {fileID: 1948368168}
   wildColorButtons:
   - {fileID: 311646785}
+  - {fileID: 1417435815}
   - {fileID: 1864954451}
   - {fileID: 192118183}
-  - {fileID: 1417435815}
   pausePanel: {fileID: 1802075615}
   gameOverPanel: {fileID: 3210956}
   winnerNameText: {fileID: 1418088287}
+  aiPlayerProfiles:
+  - AIPlayerProfileGO: {fileID: 1174248296}
+    AIPlayerNamesTexts: {fileID: 678829380}
+    AIPlayerHandTexts: {fileID: 1224975770}
+  - AIPlayerProfileGO: {fileID: 1123835273}
+    AIPlayerNamesTexts: {fileID: 804900292}
+    AIPlayerHandTexts: {fileID: 512933068}
+  - AIPlayerProfileGO: {fileID: 175296515}
+    AIPlayerNamesTexts: {fileID: 1084110983}
+    AIPlayerHandTexts: {fileID: 1962672408}
+  - AIPlayerProfileGO: {fileID: 553037703}
+    AIPlayerNamesTexts: {fileID: 1478330756}
+    AIPlayerHandTexts: {fileID: 419005699}
 --- !u!4 &1483104036
 Transform:
   m_ObjectHideFlags: 0

@@ -1,6 +1,7 @@
 // IPlayer.cs - Better interface naming
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 public interface IPlayer
 {
@@ -86,6 +87,18 @@ public abstract class PlayerBase : IPlayer
             c.Number == discardCard.Number) ??
                hand.FirstOrDefault(c => c.Color == discardCard.Color) ??
                hand.FirstOrDefault(c => c.IsWild);
+    }
+
+    public bool PlayCard(Card card)
+    {
+        if (hand.Remove(card))
+        {
+            return true;
+        }
+        Debug.LogError($"{Name} tried to play card not in hand: {card.Color} {card.Number}");
+        var UIRef = GameManager.Instance.GetUIManager().aiPlayerProfiles.Find(x => x.AIPlayerNamesTexts.text == Name);
+        UIRef.AIPlayerHandTexts.text = CardsLeft.ToString();
+        return false;
     }
 
     public bool CanPlayCard(Card card)

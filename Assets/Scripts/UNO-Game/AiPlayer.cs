@@ -53,7 +53,7 @@ public class AiPlayer : PlayerBase
 
     public void PlayCard(Card card)
     {
-        if (hand.Remove(card))
+        if (base.PlayCard(card)) // Use base method
         {
             GameManager.Instance.ProcessPlayedCard(this, card);
         }

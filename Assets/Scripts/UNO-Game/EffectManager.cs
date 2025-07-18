@@ -18,15 +18,15 @@ public class EffectManager : MonoBehaviour
                 Debug.Log($"Applying Reverse effect by {player.Name}'s play.");
                 gameManager.ReverseGameDirection();
                 break;
-            case CardType_UNO.DrawTwo:
+            case CardType_UNO.Wild_DrawTwo:
                 Debug.Log($"Applying Draw Two effect by {player.Name}'s play.");
                 gameManager.DrawCardsToNextPlayer(2);
                 break;
-            case CardType_UNO.Wild:
+            case CardType_UNO.Wild_ColorChange:
                 Debug.Log($"Applying Wild effect by {player.Name}'s play. Color chosen: {card.Color}");
                 gameManager.SetWildColor(card.Color); // Wild card changes current game color
                 break;
-            case CardType_UNO.WildDrawFour:
+            case CardType_UNO.Wild_DrawFour:
                 Debug.Log($"Applying Wild Draw Four effect by {player.Name}'s play. Color chosen: {card.Color}");
                 gameManager.DrawCardsToNextPlayer(4);
                 gameManager.SetWildColor(card.Color); // Wild card changes current game color

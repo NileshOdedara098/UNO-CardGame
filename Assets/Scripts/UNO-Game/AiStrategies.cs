@@ -16,7 +16,7 @@ public class ColorMatchStrategy : IAiStrategy
 
         if (playableCards.Count > 0)
         {
-            aiPlayer.PlayCard(playableCards[0]); // Play first match
+            aiPlayer.PlayCard(playableCards[0]);
         }
         else
         {
@@ -32,7 +32,7 @@ public class WildCardStrategy : IAiStrategy
         Card wildCard = aiPlayer.Hand.FirstOrDefault(c => c.IsWild);
         if (wildCard != null)
         {
-            wildCard.ChangeColor(aiPlayer.ChooseMostCommonColor());
+            GameManager.Instance.ChangeColor(aiPlayer.ChooseMostCommonColor());            
             aiPlayer.PlayCard(wildCard);
         }
         else
