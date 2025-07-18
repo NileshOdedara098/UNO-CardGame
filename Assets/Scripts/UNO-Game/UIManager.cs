@@ -1,18 +1,24 @@
+using System.Collections;
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
-using TMPro; 
-using UnityEngine.UI; 
+using UnityEngine.UI;
 
 public class UIManager : MonoBehaviour
-{    
+{
     [SerializeField] private TMP_Text dialogueText;
     [SerializeField] private Transform playerHandContentHolder;
-    [SerializeField] private Image discardPileImage; 
+
+    // Add pooling for better performance
+    private Queue<GameObject> cardPool = new Queue<GameObject>();
+    [SerializeField] private Transform discardPileContainer;
+    private GameObject currentDiscardCardView;
+
     [SerializeField] private GameObject wildColorChooserPanel;
     [SerializeField] private Button[] wildColorButtons;
-    [SerializeField] private GameObject pausePanel;
-    [SerializeField] private GameObject gameOverPanel;
-    [SerializeField] private TMP_Text winnerNameText;    
-    [SerializeField] private CardManager cardManager;
+    [SerializeField] private Canvas pausePanel;
+    [SerializeField] private Canvas gameOverPanel;
+    [SerializeField] private TMP_Text winnerNameText;
     private Card pendingWildCard;
 
     private bool humanPlayerMadeMove = false;
@@ -25,8 +31,8 @@ public class UIManager : MonoBehaviour
         // Set up initial UI states, hide panels
         dialogueText.text = "Welcome to UNO!";
         wildColorChooserPanel.SetActive(false);
-        pausePanel.SetActive(false);
-        gameOverPanel.SetActive(false);
+        pausePanel.enabled = false;
+        gameOverPanel.enabled = false;
 
         // Add listeners to wild color buttons
         for (int i = 0; i < wildColorButtons.Length; i++)
@@ -34,6 +40,7 @@ public class UIManager : MonoBehaviour
             int colorIndex = i; // Capture for lambda
             wildColorButtons[i].onClick.AddListener(() => OnWildColorChosen(colorIndex));
         }
+        currentDiscardCardView = null;
         Debug.Log("UIManager Initialized.");
     }
 
@@ -50,57 +57,75 @@ public class UIManager : MonoBehaviour
             Destroy(child.gameObject);
         }
 
-        // Create new visual cards for each card in the player's hand
-        float xOffset = 100f; // Adjust spacing
+        float xOffset = 50f; // Adjust spacing
         for (int i = 0; i < player.Hand.Count; i++)
         {
             Card card = player.Hand[i];
-            GameObject cardView = cardManager.CreateCardView(card, playerHandContentHolder);
+            GameObject cardView = CardManager.Instance.CreateCardView(card, playerHandContentHolder);
             if (cardView != null)
             {
-                cardView.transform.localPosition = new Vector3(i * xOffset, 0, 0); // Position cards
-                // Add click listener to cardView if it's the human player's hand
-                if (player is HumanPlayer)
+                // Add visual indicator for playable cards
+                bool isPlayable = player.CanPlayCard(card);
+                Card_UI card_UI = cardView.GetComponent<Card_UI>();
+                if (card_UI != null)
                 {
-                    Button cardButton = cardView.GetComponentInChildren<Button>(); // Assuming cards have buttons
-                    if (cardButton != null)
+                    card_UI.CardButtonRef.interactable = isPlayable;
+                    // Add click listener to cardView if it's the human player's hand
+                    if (player is HumanPlayer)
                     {
-                        cardButton.onClick.RemoveAllListeners(); // Clear previous listeners
-                        cardButton.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
+                        card_UI.CardButtonRef.onClick.RemoveAllListeners(); // Clear previous listeners
+                        card_UI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
                     }
+                    card_UI.CoverImageRef.enabled = !isPlayable;
                 }
+                cardView.transform.localPosition = new Vector3(i * xOffset, 0, 0); // Position cards                
             }
         }
     }
 
     public void UpdateDiscardPileDisplay(Card topCard)
     {
-        // Update the visual of the discard pile to show the topCard
-        if (topCard != null && discardPileImage != null)
-        {
-            // Get card data from database
-            CardData_UNO data = GameManager.Instance.CardDB.GetCardData(topCard.Number, topCard.Color);
+        if (topCard == null) return;
 
-            if (data != null && data.sprite != null)
-            {
-                discardPileImage.sprite = data.sprite;
-                // Set color tint
-                Color colorTint = Color.white;
-                switch (topCard.Color)
-                {
-                    case "Red": colorTint = Color.red; break;
-                    case "Blue": colorTint = Color.blue; break;
-                    case "Green": colorTint = Color.green; break;
-                    case "Yellow": colorTint = Color.yellow; break;
-                    default: colorTint = Color.white; break;
-                }
-                discardPileImage.color = colorTint;
-            }
-            else
-            {
-                Debug.LogWarning($"Couldn't find sprite for {topCard.Color} {topCard.Number}");
-            }
+        // Keep a reference to the old card
+        GameObject oldCard = currentDiscardCardView;
+        currentDiscardCardView = CardManager.Instance.CreateCardView(topCard, discardPileContainer);
+        if (currentDiscardCardView == null)
+        {
+            Debug.LogError($"[UIManager] Could not create CardView for {topCard.Color} {topCard.Number}");
+            return;
         }
+
+        // Animate the new one
+        StartCoroutine(PlayDiscardAnimation(currentDiscardCardView));
+
+        // Optionally destroy the old one after some delay
+        if (oldCard != null)
+        {
+            Destroy(oldCard, 0.5f); // Wait for animation to finish
+        }
+    }
+
+
+    private IEnumerator PlayDiscardAnimation(GameObject cardView)
+    {
+        // Example animation - scale from small to normal
+        cardView.transform.localScale = Vector3.zero;
+        float duration = 0.3f;
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            cardView.transform.localScale = Vector3.Lerp(
+                Vector3.zero,
+                Vector3.one,
+                elapsed / duration
+            );
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        cardView.transform.localScale = Vector3.one;
     }
 
     public void ShowWildColorChooser()
@@ -151,7 +176,7 @@ public class UIManager : MonoBehaviour
                 currentPlayer.PlaySelectedCard(pendingWildCard);
                 SetHumanPlayerMadeMove(true);
                 UpdatePlayerHandDisplay(currentPlayer);
-                UpdateDiscardPileDisplay(DeckManager.Instance.TopDiscardCard);
+                UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
             }
             pendingWildCard = null;
         }
@@ -159,12 +184,12 @@ public class UIManager : MonoBehaviour
 
     public void ShowPauseMenu(bool show)
     {
-        pausePanel.SetActive(show);
+        pausePanel.enabled = show;
     }
 
     public void DisplayGameOver(string winnerName)
     {
-        gameOverPanel.SetActive(true);
+        gameOverPanel.enabled = true;
         winnerNameText.text = $"{winnerName} wins!";
     }
 
@@ -173,18 +198,23 @@ public class UIManager : MonoBehaviour
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null) return;
 
+        if (!currentPlayer.CanPlayCard(card))
+        {
+            Debug.Log("Invalid card selected!");
+            return;
+        }
+
         if (card.IsWild)
         {
-            // Store card and show color selector
             pendingWildCard = card;
             ShowWildColorChooser();
         }
-        else if (currentPlayer.CanPlayOn(DeckManager.Instance.TopDiscardCard))
+        else  // Remove the extra CanPlayOn check
         {
             currentPlayer.PlaySelectedCard(card);
             SetHumanPlayerMadeMove(true);
             UpdatePlayerHandDisplay(currentPlayer);
-            UpdateDiscardPileDisplay(DeckManager.Instance.TopDiscardCard);
+            UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
         }
     }
 

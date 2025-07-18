@@ -27,7 +27,7 @@ public class AiPlayer : PlayerBase
 
     private IAiStrategy GetBestStrategy()
     {
-        Card topDiscard = DeckManager.Instance.TopDiscardCard;
+        Card topDiscard = GameManager.Instance.GetDeckManager().TopDiscardCard;
 
         if (topDiscard == null) return new DrawCardStrategy();
 
@@ -61,7 +61,7 @@ public class AiPlayer : PlayerBase
 
     public void DrawCard()
     {
-        Card drawnCard = DeckManager.Instance.DrawCard();
+        Card drawnCard = GameManager.Instance.GetDeckManager().DrawCard();
         if (drawnCard != null)
         {
             AddCard(drawnCard);

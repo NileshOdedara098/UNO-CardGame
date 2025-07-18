@@ -9,7 +9,7 @@ public class ColorMatchStrategy : IAiStrategy
 {
     public void ExecuteTurn(AiPlayer aiPlayer)
     {
-        Card topDiscard = DeckManager.Instance.TopDiscardCard;
+        Card topDiscard = GameManager.Instance.GetDeckManager().TopDiscardCard;
         var playableCards = aiPlayer.GetPlayableCards(topDiscard)
             .Where(c => !c.IsWild)
             .ToList();

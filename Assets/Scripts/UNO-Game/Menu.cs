@@ -1,33 +1,32 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using Random = UnityEngine.Random; 
+using Random = UnityEngine.Random;
 
 public class Menu : MonoBehaviour
 {
     [SerializeField] public RectTransform canvasTransform;
-    public GameObject setupCan;
-    public Toggle[] aiPlayerToggles; 
+    public Toggle[] aiPlayerToggles;
 
     private float scrollTimer = 0;
     private const float SCROLL_SPEED = 0.5f;
-    [SerializeField] float xOffset = -150f; 
+    [SerializeField] float xOffset = -150f;
     [SerializeField] int minAmountOfCard = 6;
-    private float cardWidth; 
-    private float scrollStartX; 
+    private float cardWidth;
+    private float scrollStartX;
     private List<RectTransform> scrollingCards = new List<RectTransform>();
 
+    [SerializeField] private Canvas MainMenuUIRef;
+    [SerializeField] private Canvas AISelectionUIRef;
+    [SerializeField] private Canvas GameplayUIRef;
+
     void Start()
-    {        
-        foreach (Toggle toggle in aiPlayerToggles)
-        {
-            toggle.onValueChanged.AddListener(OnAIToggleChanged);
-        }        
+    {
         InitializeMenuCards();
     }
 
     void Update()
-    {        
+    {
         scrollTimer += Time.deltaTime;
         if (scrollTimer >= SCROLL_SPEED)
         {
@@ -46,7 +45,7 @@ public class Menu : MonoBehaviour
         scrollingCards.Clear();
 
         // Create and measure a sample card
-        List<Card> tempCards = CardManager.Instance.cardDatabase.CreateFullDeck();
+        List<Card> tempCards = GameManager.Instance.CardDB.CreateFullDeck();
         Shuffle(tempCards);
 
         if (tempCards.Count == 0) return;
@@ -58,7 +57,7 @@ public class Menu : MonoBehaviour
         ).GetComponent<RectTransform>();
 
         cardWidth = sampleCard.rect.width;
-        Destroy(sampleCard.gameObject); 
+        Destroy(sampleCard.gameObject);
 
         // Calculate starting position (left edge + half card width)
         scrollStartX = -canvasTransform.rect.width / 2 + cardWidth / 2;
@@ -115,38 +114,43 @@ public class Menu : MonoBehaviour
         }
     }
 
-    public void OnAIToggleChanged(bool isOn)
+    public void OpenAIToggleUI()
     {
-        // This method can be used to update the number of AI players in the GameManager setup.
-        // GameManager will read the state of these toggles when starting the game.
+        MainMenuUIRef.enabled = false;
+        AISelectionUIRef.enabled = true;
+    }
+
+    public void OpenMainMenuUI()
+    {
+        AISelectionUIRef.enabled = false;
+        MainMenuUIRef.enabled = true;
     }
 
     public void StartGameButton()
     {
-        // Get the number of AI players from the toggles
         int numberOfAI = 0;
-        foreach (Toggle toggle in aiPlayerToggles)
+        // Use toggle index instead of name parsing
+        for (int i = 0; i < aiPlayerToggles.Length; i++)
         {
-            if (toggle.isOn)
+            if (aiPlayerToggles[i].isOn)
             {
-                // Assuming toggles are ordered: 1 AI, 2 AI, etc.
-                // Or associate toggle with a specific count in the inspector
-                numberOfAI = int.Parse(toggle.name.Replace("AIToggle", "")); // Example: Toggle named "AIToggle3"
+                // +1 because index 0 = 1 AI, index 1 = 2 AI, etc.
+                numberOfAI = i + 1;
                 break;
             }
         }
 
-        // Disable menu setup canvas
-        setupCan.SetActive(false);
-
-        // Start the game via GameManager
+        AISelectionUIRef.enabled = false;
         if (GameManager.Instance != null)
         {
             GameManager.Instance.StartGame(numberOfAI);
+            GameplayUIRef.enabled = true;
         }
         else
         {
             Debug.LogError("GameManager.Instance is null. Cannot start game.");
+            // Optional: Re-enable menu if game can't start
+            AISelectionUIRef.enabled = true;
         }
     }
 }

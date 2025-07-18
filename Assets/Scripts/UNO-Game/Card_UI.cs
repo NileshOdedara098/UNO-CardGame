@@ -15,7 +15,9 @@ public class Card_UI : MonoBehaviour
 
     [Header("Card Number Texts")]
     [SerializeField] private TMP_Text[] cardNumberTexts;
-    [SerializeField] private TMP_Text cardMiddleText;
+    [SerializeField] private TMP_Text cardMiddleText;    
+    public Button CardButtonRef;
+    public Image CoverImageRef;
 
     #endregion
 

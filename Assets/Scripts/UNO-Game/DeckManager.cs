@@ -1,42 +1,21 @@
 // DeckManager.cs
 using System.Collections.Generic;
 using UnityEngine;
-using System.Linq; // Added for LINQ methods like ToList()
-using Random = UnityEngine.Random; // Clarify Random usage for shuffling
+using System.Linq;
+using Random = UnityEngine.Random;
 
 public class DeckManager : MonoBehaviour
 {
-    public static DeckManager Instance { get; private set; }
-
-    [SerializeField] private CardDatabase cardDatabase;
     private List<Card> deck = new List<Card>();
     private List<Card> discardPile = new List<Card>();
 
-    public List<Card> Deck => deck; // Public accessor for current deck state (read-only recommended)
-    public List<Card> DiscardPile => discardPile; // Public accessor for discard pile (read-only recommended)
+    public List<Card> Deck => deck;
+    public List<Card> DiscardPile => discardPile;
     public Card TopDiscardCard => discardPile.Count > 0 ? discardPile[^1] : null;
-
-    private void Awake()
-    {
-        if (Instance != null && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        Instance = this;
-    }
 
     public void InitializeDeck()
     {
-        deck = cardDatabase.CreateFullDeck();
-        // Initialize wild cards with default color
-        foreach (Card card in deck)
-        {
-            if (card.IsWild)
-            {
-                card.ChangeColor("Black"); // Or your default color
-            }
-        }
+        deck = GameManager.Instance.CardDB.CreateFullDeck();        
         ShuffleDeck();
         Debug.Log($"Deck initialized with {deck.Count} cards.");
     }
@@ -46,16 +25,11 @@ public class DeckManager : MonoBehaviour
         if (deck.Count == 0)
         {
             ResetDeckFromDiscard();
-        }
-        if (deck.Count == 0)
-        {
-            Debug.LogWarning("No cards left to draw!");
-            return null; // Safety check
+            if (deck.Count == 0) return null;
         }
 
         Card drawnCard = deck[0];
         deck.RemoveAt(0);
-        Debug.Log($"Drew {drawnCard.Color} {drawnCard.Number}. Deck size: {deck.Count}");
         return drawnCard;
     }
 
@@ -83,17 +57,18 @@ public class DeckManager : MonoBehaviour
 
     private void ResetDeckFromDiscard()
     {
-        if (discardPile.Count <= 1) // If only the top card is left (or empty), cannot reset
+        if (discardPile.Count <= 1)
         {
             Debug.LogWarning("Discard pile too small to reset deck.");
             return;
         }
 
-        // Take all but the top card from discard pile, move to deck, and shuffle
+        // Take all but the top card from discard pile
         Card topCard = discardPile[^1];
         deck = discardPile.Take(discardPile.Count - 1).ToList();
+        
         discardPile.Clear();
-        discardPile.Add(topCard); // Put the top card back on discard pile
+        discardPile.Add(topCard);
 
         ShuffleDeck();
         Debug.Log($"Deck reset from discard pile. New deck size: {deck.Count}");

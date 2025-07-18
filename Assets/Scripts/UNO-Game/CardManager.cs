@@ -2,9 +2,7 @@ using UnityEngine;
 
 public class CardManager : MonoBehaviour
 {
-    public static CardManager Instance { get; private set; }
-
-    public CardDatabase cardDatabase;
+    public static CardManager Instance { get; private set; }    
 
     private void Awake()
     {
@@ -18,12 +16,18 @@ public class CardManager : MonoBehaviour
 
     public GameObject CreateCardView(Card card, Transform parent)
     {
-        CardData_UNO data = cardDatabase.GetCardData(card.Number, card.Color);
+        if (card == null)
+        {
+            Debug.LogError("Attempted to create view for null card");
+            return null;
+        }
+
+        CardData_UNO data = GameManager.Instance.CardDB.GetCardData(card.Number, card.Color);
         if (data == null)
         {
             Debug.LogError($"CardData for {card.Color} {card.Number} not found!");
             return null;
-        }
+        }        
 
         GameObject cardObj = Instantiate(data.prefab, parent);
         ConfigureCardView(cardObj, card, data);
@@ -60,7 +64,7 @@ public class CardManager : MonoBehaviour
         // Wild cards always use white tint
         if (card.IsWild)
         {
-            middleColor = Color.white;
+            middleColor = Color.white;            
         }
 
         cardUI.InitializeCardData(
@@ -74,15 +78,15 @@ public class CardManager : MonoBehaviour
         );
     }
 
-    private Sprite GetActionSprite(CardType_UNO type)
+    public Sprite GetActionSprite(CardType_UNO type)
     {
         return type switch
         {
-            CardType_UNO.Skip => cardDatabase.SkipSignSprite,
-            CardType_UNO.Reverse => cardDatabase.ReverseSignSprite,
-            CardType_UNO.Wild => cardDatabase.ColorChangeSprite,
-            CardType_UNO.DrawTwo => cardDatabase.DrawTwoCardsSprite,
-            CardType_UNO.WildDrawFour => cardDatabase.DrawFourCardsSprite,
+            CardType_UNO.Skip => GameManager.Instance.CardDB.SkipSignSprite,
+            CardType_UNO.Reverse => GameManager.Instance.CardDB.ReverseSignSprite,
+            CardType_UNO.Wild => GameManager.Instance.CardDB.ColorChangeSprite,
+            CardType_UNO.DrawTwo => GameManager.Instance.CardDB.DrawTwoCardsSprite,
+            CardType_UNO.WildDrawFour => GameManager.Instance.CardDB.DrawFourCardsSprite,
             _ => null
         };
     }

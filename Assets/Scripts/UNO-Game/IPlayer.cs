@@ -11,6 +11,14 @@ public interface IPlayer
     // Add skipStatus if it's a common player state, or move to PlayerBase
     bool SkipStatus { get; set; } // Changed to property for consistency
     List<Card> Hand { get; } // Added to allow external access to player hand for UI/AI
+
+    public bool CanPlayCard(Card card)
+    {
+        Card topCard = GameManager.Instance.GetDeckManager()?.TopDiscardCard;
+        return card.Color == GameManager.Instance.CurrentColor
+            || card.Number == topCard.Number
+            || card.IsWild;
+    }
 }
 
 // PlayerBase.cs - Abstract base class
@@ -79,4 +87,18 @@ public abstract class PlayerBase : IPlayer
                hand.FirstOrDefault(c => c.Color == discardCard.Color) ??
                hand.FirstOrDefault(c => c.IsWild);
     }
+
+    public bool CanPlayCard(Card card)
+    {
+        var deckManager = GameManager.Instance?.GetDeckManager();
+        Card topCard = deckManager?.TopDiscardCard;
+
+        if (topCard == null)
+            return false; // Or true, depending on your game logic
+
+        return card.Color == GameManager.Instance.CurrentColor
+            || card.Number == topCard.Number
+            || card.IsWild;
+    }
+
 }

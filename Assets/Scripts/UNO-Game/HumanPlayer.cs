@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-using UnityEngine;
-// Removed UnityEngine.UI as UI logic is external
+﻿using UnityEngine;
 
 public class HumanPlayer : PlayerBase // Inherit from PlayerBase
 {

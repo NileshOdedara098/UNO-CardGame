@@ -8,9 +8,6 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Start.unity
     guid: 1957d15c110ba224a9f1c897f1385d2c
-  - enabled: 1
-    path: Assets/Scenes/Main.unity
-    guid: e10524a7b665a5942835848dca9fe44d
   m_configObjects:
     com.unity.adaptiveperformance.simulator.provider_settings: {fileID: 11400000, guid: d1c72a49f01bb7749b6dc4e45cd08a15, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

@@ -8,14 +8,14 @@ public class GameManager : MonoBehaviour
     [SerializeField] private UIManager uiManager;
     [SerializeField] private DeckManager deckManager;
     [SerializeField] private PlayerManager playerManager;
-    [SerializeField] private TurnManager turnManager;    
+    [SerializeField] private TurnManager turnManager;
     [SerializeField] private CardDatabase cardDatabase;
 
     public string CurrentColor { get; private set; }
-    
+
     public DeckManager GetDeckManager() => deckManager;
     public PlayerManager GetPlayerManager() => playerManager;
-    public TurnManager GetTurnManager() => turnManager;    
+    public TurnManager GetTurnManager() => turnManager;
     public UIManager GetUIManager() => uiManager;
     public CardDatabase CardDB => cardDatabase;
 
@@ -27,6 +27,8 @@ public class GameManager : MonoBehaviour
 
     public void StartGame(int aiPlayersCount)
     {
+        CurrentColor = "";
+        uiManager.Initialize();
         deckManager.InitializeDeck();
         playerManager.InitializePlayers(aiPlayersCount);
         StartGameFlow();
@@ -39,19 +41,37 @@ public class GameManager : MonoBehaviour
         Debug.Log("GameFlowManager: Starting game flow.");
         playerManager.DealInitialCards(deckManager);
 
-        // Ensure first card is playable
-        Card firstDiscardCard;
-        do
+        // Find a valid starting card (non-wild)
+        Card firstDiscardCard = null;
+        int attempts = 0;
+        int maxAttempts = 100;
+
+        while (attempts < maxAttempts)
         {
             firstDiscardCard = deckManager.DrawCard();
-        } while (firstDiscardCard.Type == CardType_UNO.Wild ||
-                 firstDiscardCard.Type == CardType_UNO.WildDrawFour); // Exclude wilds
+            if (firstDiscardCard != null &&
+                firstDiscardCard.Type != CardType_UNO.Wild &&
+                firstDiscardCard.Type != CardType_UNO.WildDrawFour)
+            {
+                break;
+            }
+            attempts++;
+        }
 
-        if (firstDiscardCard != null)
+        // Fallback if no valid card found
+        if (firstDiscardCard == null || attempts >= maxAttempts)
         {
-            deckManager.DiscardCard(firstDiscardCard);
-            CurrentColor = firstDiscardCard.Color; // Set initial color
-            uiManager.UpdateDiscardPileDisplay(firstDiscardCard);
+            firstDiscardCard = new Card(0, "Red", CardType_UNO.Number);
+        }
+
+        deckManager.DiscardCard(firstDiscardCard);
+        CurrentColor = firstDiscardCard.Color;
+        uiManager.UpdateDiscardPileDisplay(firstDiscardCard);
+
+        IPlayer humanPlayer = playerManager.Players.Find(p => p is HumanPlayer);
+        if (humanPlayer != null)
+        {
+            uiManager.UpdatePlayerHandDisplay(humanPlayer);
         }
 
         turnManager.Initialize(playerManager.Players);
@@ -89,11 +109,14 @@ public class GameManager : MonoBehaviour
             if (currentPlayer is HumanPlayer)
             {
                 Debug.Log("Waiting for human player input...");
-                yield return new WaitUntil(() => uiManager.HasHumanPlayerMadeMove());
+                while (!uiManager.HasHumanPlayerMadeMove())
+                {
+                    yield return null; // PREVENT FREEZE
+                }
             }
             else if (currentPlayer is AiPlayer)
             {
-                yield return new WaitForSeconds(2.0f);
+                yield return new WaitForSeconds(1.0f);
             }
 
             // AFTER turn processing:
@@ -154,8 +177,8 @@ public class GameManager : MonoBehaviour
         Card drawnCard = deckManager.DrawCard();
         if (drawnCard != null)
         {
-            aiPlayer.AddCard(drawnCard);            
-        }        
+            aiPlayer.AddCard(drawnCard);
+        }
     }
 
     // Example methods for special card effects handled by EffectManager
@@ -185,20 +208,20 @@ public class GameManager : MonoBehaviour
             {
                 Card drawn = deckManager.DrawCard();
                 if (drawn != null) nextPlayer.AddCard(drawn);
-            }            
+            }
         }
     }
 
     public void SetWildColor(string color)
     {
-        CurrentColor = color;        
-        uiManager.DisplayDialogue($"Wild color set to {color}!");        
+        CurrentColor = color;
+        uiManager.DisplayDialogue($"Wild color set to {color}!");
     }
 
     public void CompleteWildCardSelection(string color)
     {
         // Get discard pile from DeckManager
-        var discardPile = DeckManager.Instance.DiscardPile;
+        var discardPile = deckManager.DiscardPile;
 
         // Update the played card's color
         if (discardPile.Count > 0)
@@ -206,7 +229,7 @@ public class GameManager : MonoBehaviour
             Card topCard = discardPile[^1];
             topCard.ChangeColor(color);
             uiManager.UpdateDiscardPileDisplay(topCard);
-        }       
-        SetWildColor(color); 
+        }
+        SetWildColor(color);
     }
 }
