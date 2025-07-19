@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using UnityEngine;
 
 public class GameManager : MonoBehaviour
@@ -12,7 +13,9 @@ public class GameManager : MonoBehaviour
     [SerializeField] private CardDatabase cardDatabase;
 
     private int pendingDrawCount = 0;
+    private CardType_UNO pendingPenaltyType = CardType_UNO.Number; // Track penalty type
     private bool skipNextPlayer = false;
+
     public string CurrentColor { get; private set; }
 
     public DeckManager GetDeckManager() => deckManager;
@@ -88,21 +91,38 @@ public class GameManager : MonoBehaviour
             currentPlayer = turnManager.GetCurrentPlayer();
             if (currentPlayer == null) break;
 
-            // Apply pending draw penalty first
             if (pendingDrawCount > 0)
             {
-                uiManager.DisplayDialogue($"{currentPlayer.Name} draws {pendingDrawCount} cards!");
-                for (int i = 0; i < pendingDrawCount; i++)
+                if (currentPlayer.HasStackableCard(pendingPenaltyType))
                 {
-                    Card drawn = deckManager.DrawCard();
-                    if (drawn != null) currentPlayer.AddCard(drawn);
+                    // Player can stack the penalty
+                    if (currentPlayer is AiPlayer ai)
+                    {
+                        Card stackCard = ai.Hand.First(c => c.Type == pendingPenaltyType && ai.CanPlayCard(c));
+                        ai.PlayCard(stackCard);
+                    }
+                    else if (currentPlayer is HumanPlayer human)
+                    {
+                        // For human, UI should highlight stackable cards
+                        uiManager.DisplayDialogue($"Play a {pendingPenaltyType} card to stack!");
+                        yield return new WaitUntil(() => uiManager.humanPlayerMadeMove);
+                    }
                 }
-                pendingDrawCount = 0;
-
-                // Move to next player immediately after penalty
-                turnManager.NextTurn();
-                yield return new WaitForSeconds(0.5f);
-                continue; // Skip rest of turn processing
+                else
+                {
+                    // Player must draw penalty cards
+                    uiManager.DisplayDialogue($"{currentPlayer.Name} draws {pendingDrawCount} cards!");
+                    for (int i = 0; i < pendingDrawCount; i++)
+                    {
+                        Card drawn = deckManager.DrawCard();
+                        if (drawn != null) currentPlayer.AddCard(drawn);
+                    }
+                    pendingDrawCount = 0;
+                    pendingPenaltyType = CardType_UNO.Number;
+                    turnManager.NextTurn();
+                    yield return new WaitForSeconds(0.5f);
+                    continue;
+                }
             }
 
             // Handle skip status
@@ -121,7 +141,10 @@ public class GameManager : MonoBehaviour
             if (currentPlayer is HumanPlayer)
             {
                 uiManager.SetHumanPlayerMadeMove(false);
-                uiManager.UpdatePlayerHandDisplay(currentPlayer);
+                uiManager.UpdatePlayerHandDisplay(
+                    currentPlayer,
+                    pendingDrawCount > 0 ? pendingPenaltyType : null
+                );
             }
             else
             {
@@ -182,6 +205,7 @@ public class GameManager : MonoBehaviour
         ApplyCardEffect(player, card);
     }
 
+    // GameManager.cs - ApplyCardEffect
     private void ApplyCardEffect(IPlayer player, Card card)
     {
         switch (card.Type)
@@ -195,7 +219,15 @@ public class GameManager : MonoBehaviour
                 ReverseGameDirection();
                 break;
             case CardType_UNO.DrawTwo:
-                pendingDrawCount += 2;
+                if (pendingPenaltyType == CardType_UNO.DrawTwo)
+                {
+                    pendingDrawCount += 2; // Stack +2
+                }
+                else
+                {
+                    pendingDrawCount = 2; // New penalty
+                    pendingPenaltyType = CardType_UNO.DrawTwo;
+                }
                 skipNextPlayer = true;
                 uiManager.DisplayDialogue($"{player.Name} added +2 cards to draw pile!");
                 break;
@@ -203,7 +235,15 @@ public class GameManager : MonoBehaviour
                 uiManager.DisplayDialogue($"{player.Name} chose {card.Color}!");
                 break;
             case CardType_UNO.Wild_DrawFour:
-                pendingDrawCount += 4;
+                if (pendingPenaltyType == CardType_UNO.Wild_DrawFour)
+                {
+                    pendingDrawCount += 4; // Stack +4
+                }
+                else
+                {
+                    pendingDrawCount = 4; // New penalty
+                    pendingPenaltyType = CardType_UNO.Wild_DrawFour;
+                }
                 skipNextPlayer = true;
                 uiManager.DisplayDialogue($"{player.Name} added +4 cards to draw pile!");
                 break;

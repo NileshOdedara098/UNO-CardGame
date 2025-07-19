@@ -50,7 +50,7 @@ public class UIManager : MonoBehaviour
 
     private Card pendingWildCard;
 
-    private bool humanPlayerMadeMove = false;
+    internal bool humanPlayerMadeMove = false;
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
 
@@ -243,28 +243,39 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    public void UpdatePlayerHandDisplay(IPlayer player)
+    public void UpdatePlayerHandDisplay(IPlayer player, CardType_UNO? penaltyType = null)
     {
         // Clear existing cards from hand display
         for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
         {
             Destroy(playerHandContentHolder.transform.GetChild(i).gameObject);
         }
+
         for (int i = 0; i < player.Hand.Count; i++)
         {
             Card card = player.Hand[i];
             GameObject cardView = GameManager.Instance.GetDeckManager().CreateCardView(card, playerHandContentHolder.transform);
             if (cardView != null)
-            {                
-                bool isPlayable = player.CanPlayCard(card);
+            {
                 Card_UI card_UI = cardView.GetComponent<Card_UI>();
                 if (card_UI != null)
                 {
+                    // Check if card is stackable in current penalty context
+                    bool isStackable = penaltyType.HasValue && card.Type == penaltyType.Value;
+
+                    // Card is playable if it meets standard rules OR is stackable
+                    bool isPlayable = player.CanPlayCard(card) || isStackable;
+
                     card_UI.CoverImageRef.enabled = !isPlayable;
+
                     if (isPlayable)
+                    {
                         card_UI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
+                    }
                     else
+                    {
                         card_UI.CardButtonRef.onClick.RemoveAllListeners();
+                    }
                 }
             }
         }

@@ -30,8 +30,12 @@ public class HumanPlayer : PlayerBase
             if (drawn.IsPlayable())
             {
                 GameManager.Instance.GetUIManager().DisplayDialogue(
-                    $"Play {drawn.Color} {drawn.Number}?");
-                // Highlight drawn card in UI
+                    $"Play {drawn.Color} {drawn.Number}?");                
+            }
+            else
+            {
+                // End turn if not playable
+                GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
             }
         }
     }

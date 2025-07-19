@@ -26,6 +26,11 @@ public interface IPlayer
 
         return card.IsPlayable();
     }
+
+    public bool HasStackableCard(CardType_UNO penaltyType)
+    {
+        return Hand.Any(c => c.Type == penaltyType && CanPlayCard(c));
+    }
 }
 
 public abstract class PlayerBase : IPlayer
@@ -48,17 +53,7 @@ public abstract class PlayerBase : IPlayer
     {
         hand.Add(card);        
         GameManager.Instance.GetUIManager().UpdatePlayerCardCount(this);
-    }
-
-    protected bool HasMatchingColorCard(string color)
-    {
-        return hand.Exists(c => c.Color == color);
-    }
-
-    protected bool HasWildCard()
-    {
-        return hand.Exists(c => c.IsWild);
-    }
+    }   
 
     public bool CanPlayCard(Card card)
     {
@@ -78,26 +73,7 @@ public abstract class PlayerBase : IPlayer
     public List<Card> GetPlayableCards()
     {
         return Hand.Where(c => c.IsPlayable()).ToList();
-    }
-
-    public bool HasCard(Card card) => hand.Contains(card);
-
-    public bool HasCardMatching(Card discardCard)
-    {
-        return hand.Exists(c =>
-            c.Color == discardCard.Color ||
-            c.Number == discardCard.Number ||
-            c.IsWild);
-    }
-
-    public Card GetBestPlayableCard(Card discardCard)
-    {
-        return hand.FirstOrDefault(c =>
-            c.Color == discardCard.Color &&
-            c.Number == discardCard.Number) ??
-               hand.FirstOrDefault(c => c.Color == discardCard.Color) ??
-               hand.FirstOrDefault(c => c.IsWild);
-    }
+    }    
 
     public bool PlayCard(Card card)
     {
