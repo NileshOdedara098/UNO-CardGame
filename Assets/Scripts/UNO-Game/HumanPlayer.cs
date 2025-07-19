@@ -4,15 +4,15 @@ public class HumanPlayer : PlayerBase
 {    
     public HumanPlayer(string name) : base(name) { } 
    
-    public override void TakeTurn() // Implements IPlayer.TakeTurn
+    public override void TakeTurn() 
     {
         Debug.Log($"{Name}'s turn. Please select a card to play or draw.");       
     }
 
     public void PlaySelectedCard(Card cardToPlay)
     {
-        if (PlayCard(cardToPlay)) // Use base method
-        {
+        if (PlayCard(cardToPlay))
+        {            
             GameManager.Instance.ProcessPlayedCard(this, cardToPlay);
         }
     }

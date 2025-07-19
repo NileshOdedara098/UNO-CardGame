@@ -53,8 +53,13 @@ public class AiPlayer : PlayerBase
 
     public void PlayCard(Card card)
     {
-        if (base.PlayCard(card)) // Use base method
+        if (base.PlayCard(card))
         {
+            if (card.IsWild)
+            {
+                string newColor = ChooseMostCommonColor();
+                GameManager.Instance.SetWildColor(newColor);
+            }
             GameManager.Instance.ProcessPlayedCard(this, card);
         }
     }

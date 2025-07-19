@@ -135,9 +135,22 @@ public class Card
 
         if (IsWild) return true;
 
-        return Color == currentColor ||
-               Color == topCard.Color ||
-               Number == topCard.Number;
+        // Match by color is always allowed
+        if (Color == currentColor)
+            return true;
+
+        // Match by exact number (only for number cards)
+        if (Type == CardType_UNO.Number && topCard.Type == CardType_UNO.Number)
+        {
+            return Number == topCard.Number;
+        }
+        // Match by action type (for non-number cards)
+        else if (Type != CardType_UNO.Number && Type == topCard.Type)
+        {
+            return true;
+        }
+
+        return false;
     }
 }
 

@@ -313,15 +313,18 @@ public class UIManager : MonoBehaviour
         wildColorChooserPanel.SetActive(false);
         if (pendingWildCard != null)
         {
-            // Update card color and play
+            // Update card color before playing
+            pendingWildCard = new Card(
+                pendingWildCard.Number,
+                pendingWildCard.Color,
+                pendingWildCard.Type
+            );
+
             var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
+            GameManager.Instance.SetWildColor(chosenColor);
             currentPlayer.PlaySelectedCard(pendingWildCard);
-            SetHumanPlayerMadeMove(true);
-            UpdatePlayerHandDisplay(currentPlayer);
-            UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
             pendingWildCard = null;
         }
-        GameManager.Instance.SetWildColor(chosenColor);
     }
 
     public void ShowPauseMenu(bool show)

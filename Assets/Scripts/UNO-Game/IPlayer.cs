@@ -14,14 +14,14 @@ public interface IPlayer
 
     public bool CanPlayCard(Card card)
     {
+        Card topCard = GameManager.Instance.GetDeckManager().TopDiscardCard;
+        string currentColor = GameManager.Instance.CurrentColor;        
         if (card.Type == CardType_UNO.Wild_DrawFour)
         {
-            // Check if player has matching color card (cheating prevention)
-            bool hasColorMatch = Hand.Any(c =>
-                !c.IsWild &&
-                c.Color == GameManager.Instance.CurrentColor);
-
-            if (hasColorMatch) return false;
+            return Hand.All(c =>
+                c.IsWild ||
+                (c.Color != currentColor && c.Color != topCard?.Color)
+            );
         }
 
         return card.IsPlayable();

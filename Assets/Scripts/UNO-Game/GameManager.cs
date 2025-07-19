@@ -11,6 +11,8 @@ public class GameManager : MonoBehaviour
     [SerializeField] private TurnManager turnManager;
     [SerializeField] private CardDatabase cardDatabase;
 
+    private int pendingDrawCount = 0;
+    private bool skipNextPlayer = false;
     public string CurrentColor { get; private set; }
 
     public DeckManager GetDeckManager() => deckManager;
@@ -86,11 +88,29 @@ public class GameManager : MonoBehaviour
             currentPlayer = turnManager.GetCurrentPlayer();
             if (currentPlayer == null) break;
 
+            // Apply pending draw penalty first
+            if (pendingDrawCount > 0)
+            {
+                uiManager.DisplayDialogue($"{currentPlayer.Name} draws {pendingDrawCount} cards!");
+                for (int i = 0; i < pendingDrawCount; i++)
+                {
+                    Card drawn = deckManager.DrawCard();
+                    if (drawn != null) currentPlayer.AddCard(drawn);
+                }
+                pendingDrawCount = 0;
+
+                // Skip turn after drawing penalty
+                turnManager.NextTurn();
+                yield return new WaitForSeconds(0.5f);
+                continue;
+            }
+
             // Handle skip status
-            if (currentPlayer.SkipStatus)
+            if (skipNextPlayer || currentPlayer.SkipStatus)
             {
                 Debug.Log($"{currentPlayer.Name} is skipped this turn.");
                 currentPlayer.SkipStatus = false;
+                skipNextPlayer = false;
                 turnManager.NextTurn();
                 yield return new WaitForSeconds(0.5f);
                 continue;
@@ -163,27 +183,26 @@ public class GameManager : MonoBehaviour
         switch (card.Type)
         {
             case CardType_UNO.Skip:
+                skipNextPlayer = true;
                 uiManager.DisplayDialogue($"{player.Name} skipped next player!");
-                SkipNextPlayerTurn();
                 break;
             case CardType_UNO.Reverse:
                 uiManager.DisplayDialogue($"{player.Name} reversed direction!");
                 ReverseGameDirection();
                 break;
             case CardType_UNO.DrawTwo:
-                uiManager.DisplayDialogue($"{player.Name} forced next player to draw!");
-                DrawCardsToNextPlayer(2);
-                SkipNextPlayerTurn();
+                pendingDrawCount += 2;
+                skipNextPlayer = true;
+                uiManager.DisplayDialogue($"{player.Name} added +2 cards to draw pile!");
                 break;
             case CardType_UNO.Wild_ColorChange:
                 uiManager.DisplayDialogue($"{player.Name} chose {card.Color}!");
                 break;
             case CardType_UNO.Wild_DrawFour:
-                uiManager.DisplayDialogue($"{player.Name} forced next player to draw!");
-                DrawCardsToNextPlayer(4);
-                SkipNextPlayerTurn();
+                pendingDrawCount += 4;
+                skipNextPlayer = true;
+                uiManager.DisplayDialogue($"{player.Name} added +4 cards to draw pile!");
                 break;
-            case CardType_UNO.Number:
             default:
                 Debug.Log($"No special effect for {card.Color} {card.Number}.");
                 break;
