@@ -53,9 +53,7 @@ public class PlayerManager : MonoBehaviour
                     player.AddCard(drawnCard);
                 }
             }
-            Debug.Log($"{player.Name} received {player.CardsLeft} cards.");
-            var UIRef = GameManager.Instance.GetUIManager().PlayerProfiles.Find(x => x.PlayerNamesTexts.text.Equals(player.Name));
-            UIRef.PlayerHandTexts.text = player.CardsLeft.ToString();
+            Debug.Log($"{player.Name} received {player.CardsLeft} cards.");            
         }
     }
 }

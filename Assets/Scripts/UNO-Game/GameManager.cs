@@ -99,10 +99,10 @@ public class GameManager : MonoBehaviour
                 }
                 pendingDrawCount = 0;
 
-                // Skip turn after drawing penalty
+                // Move to next player immediately after penalty
                 turnManager.NextTurn();
                 yield return new WaitForSeconds(0.5f);
-                continue;
+                continue; // Skip rest of turn processing
             }
 
             // Handle skip status
@@ -129,6 +129,13 @@ public class GameManager : MonoBehaviour
             }
             yield return new WaitForSeconds(1.0f);
 
+            // Track strategy for AI players
+            IAiStrategy aiStrategy = null;
+            if (currentPlayer is AiPlayer aiPlayer)
+            {
+                aiStrategy = aiPlayer.currentStrategy;
+            }
+
             currentPlayer.TakeTurn();
 
             if (currentPlayer is HumanPlayer)
@@ -136,7 +143,7 @@ public class GameManager : MonoBehaviour
                 Debug.Log("Waiting for human player input...");
                 while (!uiManager.HasHumanPlayerMadeMove())
                 {
-                    yield return null; // PREVENT FREEZE
+                    yield return null;
                 }
             }
             else if (currentPlayer is AiPlayer)
@@ -146,16 +153,13 @@ public class GameManager : MonoBehaviour
 
             // Disable hand after turn ends
             uiManager.DisablePlayerHand();
-
-            // AFTER turn processing:
+            
             if (currentPlayer.CardsLeft == 0)
             {
                 Debug.Log($"{currentPlayer.Name} has won the game!");
                 uiManager.DisplayGameOver(currentPlayer.Name);
-                yield break; // Exit coroutine completely
-            }
-
-            // Move to next turn without recursion
+                yield break;
+            }            
             turnManager.NextTurn();
             yield return new WaitForSeconds(0.5f);
         }
@@ -210,13 +214,8 @@ public class GameManager : MonoBehaviour
     }
 
     public void ProcessAiDrawCard(AiPlayer aiPlayer)
-    {
-        Card drawnCard = deckManager.DrawCard();
-        if (drawnCard != null)
-        {
-            uiManager.DisplayDialogue($"{aiPlayer.Name} drew a card");
-            aiPlayer.AddCard(drawnCard);
-        }
+    {       
+        uiManager.DisplayDialogue($"{aiPlayer.Name} drew a card");
     }
 
     public void ReverseGameDirection()

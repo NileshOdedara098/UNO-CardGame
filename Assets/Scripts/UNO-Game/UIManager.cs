@@ -229,6 +229,19 @@ public class UIManager : MonoBehaviour
             }
         }
     }
+    
+    public void UpdatePlayerCardCount(IPlayer player)
+    {
+        var profile = PlayerProfiles.Find(p => p.PlayerNamesTexts.text.Equals(player.Name));
+        if (profile != null)
+        {
+            profile.PlayerHandTexts.text = player.CardsLeft.ToString();
+        }
+        else
+        {
+            Debug.LogWarning($"Profile not found for: {player.Name}");
+        }
+    }
 
     public void UpdatePlayerHandDisplay(IPlayer player)
     {
@@ -312,17 +325,10 @@ public class UIManager : MonoBehaviour
     {
         wildColorChooserPanel.SetActive(false);
         if (pendingWildCard != null)
-        {
-            // Update card color before playing
-            pendingWildCard = new Card(
-                pendingWildCard.Number,
-                pendingWildCard.Color,
-                pendingWildCard.Type
-            );
-
+        {            
             var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
-            GameManager.Instance.SetWildColor(chosenColor);
             currentPlayer.PlaySelectedCard(pendingWildCard);
+            GameManager.Instance.SetWildColor(chosenColor);
             pendingWildCard = null;
         }
     }
@@ -342,7 +348,6 @@ public class UIManager : MonoBehaviour
     {
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null) return;
-
         if (card.IsWild)
         {
             pendingWildCard = card;

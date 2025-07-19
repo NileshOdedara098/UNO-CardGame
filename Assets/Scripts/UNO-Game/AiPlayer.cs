@@ -5,16 +5,14 @@ using System;
 
 public class AiPlayer : PlayerBase
 {
-    private IAiStrategy currentStrategy;
+    internal IAiStrategy currentStrategy;
 
     public AiPlayer(string playerName) : base(playerName) { }
 
     // AiPlayer.cs
     public override void TakeTurn()
     {
-        currentStrategy = GetBestStrategy();
-
-        // Add visual delay before execution
+        currentStrategy = GetBestStrategy(); // Store strategy
         Action executeAction = () => currentStrategy.ExecuteTurn(this);
         GameManager.Instance.StartCoroutine(DelayedExecution(1.5f, executeAction));
     }

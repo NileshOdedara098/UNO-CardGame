@@ -46,7 +46,8 @@ public abstract class PlayerBase : IPlayer
 
     public void AddCard(Card card)
     {
-        hand.Add(card);
+        hand.Add(card);        
+        GameManager.Instance.GetUIManager().UpdatePlayerCardCount(this);
     }
 
     protected bool HasMatchingColorCard(string color)
@@ -101,12 +102,11 @@ public abstract class PlayerBase : IPlayer
     public bool PlayCard(Card card)
     {
         if (hand.Remove(card))
-        {
-            var UIRef = GameManager.Instance.GetUIManager().PlayerProfiles.Find(x => x.PlayerNamesTexts.text.Equals(Name));
-            UIRef.PlayerHandTexts.text = CardsLeft.ToString();
+        {            
+            GameManager.Instance.GetUIManager().UpdatePlayerCardCount(this);
             return true;
         }
         Debug.LogError($"{Name} tried to play card not in hand: {card.Color} {card.Number}");
         return false;
-    }  
+    }
 }
