@@ -17,7 +17,7 @@ public class CardData_UNO : ScriptableObject
             {
                 10 => CardType_UNO.Skip,
                 11 => CardType_UNO.Reverse,
-                12 => CardType_UNO.Wild_DrawTwo,
+                12 => CardType_UNO.DrawTwo,
                 13 => CardType_UNO.Wild_ColorChange,
                 14 => CardType_UNO.Wild_DrawFour,
                 _ => CardType_UNO.Number
@@ -32,7 +32,7 @@ public class CardData_UNO : ScriptableObject
             return Type switch
             {
                 CardType_UNO.Number => number.ToString(),                                
-                CardType_UNO.Wild_DrawTwo => "+2",                
+                CardType_UNO.DrawTwo => "+2",                
                 CardType_UNO.Wild_DrawFour => "+4",
                 _ => ""
             };

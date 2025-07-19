@@ -69,15 +69,11 @@ public class UNOCardDataGenerator : EditorWindow
         string folderPath = AssetDatabase.GetAssetPath(targetFolder);
         List<CardData_UNO> generatedCards = new List<CardData_UNO>();
 
-        // Generate colored cards (0-9, Skip, Reverse, DrawTwo)
+        // Generate colored cards (0-12: numbers + action cards)
         foreach (string color in colors)
         {
             Sprite bgSprite = GetColorSprite(color);
-            if (bgSprite == null)
-            {
-                Debug.LogWarning($"Missing background sprite for {color} cards");
-                continue;
-            }
+            if (bgSprite == null) continue;
 
             // Number cards (0-9)
             for (int number = 0; number <= 9; number++)
@@ -95,14 +91,14 @@ public class UNOCardDataGenerator : EditorWindow
                 }
             }
 
-            // Action cards (Skip, Reverse, DrawTwo)
+            // Action cards (10-Skip, 11-Reverse, 12-DrawTwo)
             for (int actionType = 10; actionType <= 12; actionType++)
             {
                 for (int copy = 0; copy < 2; copy++)
                 {
                     generatedCards.Add(CreateCardAsset(
                         folderPath,
-                        color,
+                        color, 
                         actionType,
                         bgSprite,
                         $"{color}_{actionType}_{copy}"
@@ -111,29 +107,27 @@ public class UNOCardDataGenerator : EditorWindow
             }
         }
 
-        // Generate Wild cards
+        // Generate Wild cards (ONLY these are wild)
         if (wildBackgroundSprite != null)
         {
+            // Wild Color Change (13)
             for (int i = 0; i < 4; i++)
             {
                 generatedCards.Add(CreateCardAsset(
                     folderPath,
-                    "Wild",
+                    "Wild", // Special color for wilds
                     13,
                     wildBackgroundSprite,
                     $"Wild_{i}"
                 ));
             }
-        }
 
-        // Generate Wild Draw Four cards
-        if (wildDrawFourBackgroundSprite != null)
-        {
+            // Wild Draw Four (14)
             for (int i = 0; i < 4; i++)
             {
                 generatedCards.Add(CreateCardAsset(
                     folderPath,
-                    "Wild",
+                    "Wild", // Special color for wilds
                     14,
                     wildDrawFourBackgroundSprite,
                     $"WildDrawFour_{i}"

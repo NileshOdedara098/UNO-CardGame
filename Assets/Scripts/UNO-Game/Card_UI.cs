@@ -100,7 +100,23 @@ public class Card
 {
     public int Number { get; private set; }
     public string Color { get; private set; }
-    public CardType_UNO Type { get; private set; }
+    public CardType_UNO Type
+    {
+        get
+        {
+            // Only 13 and 14 are wild cards
+            return Number switch
+            {
+                10 => CardType_UNO.Skip,
+                11 => CardType_UNO.Reverse,
+                12 => CardType_UNO.DrawTwo,
+                13 => CardType_UNO.Wild_ColorChange,
+                14 => CardType_UNO.Wild_DrawFour,
+                _ => CardType_UNO.Number
+            };
+        }
+        private set { }
+    }
     public bool IsWild => Type == CardType_UNO.Wild_ColorChange || Type == CardType_UNO.Wild_DrawFour;
 
     public Card(int number, string color, CardType_UNO type)
@@ -116,7 +132,7 @@ public enum CardType_UNO
     Number,
     Skip,
     Reverse,
-    Wild_DrawTwo,
+    DrawTwo,
     Wild_ColorChange,
     Wild_DrawFour
 }

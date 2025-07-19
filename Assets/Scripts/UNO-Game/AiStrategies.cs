@@ -33,7 +33,7 @@ public class WildCardStrategy : IAiStrategy
         if (wildCard != null)
         {
             aiPlayer.PlayCard(wildCard);
-            GameManager.Instance.ChangeColor(aiPlayer.ChooseMostCommonColor());            
+            GameManager.Instance.SetWildColor(aiPlayer.ChooseMostCommonColor());
         }
         else
         {

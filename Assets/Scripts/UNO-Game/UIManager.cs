@@ -35,13 +35,12 @@ public class UIManager : MonoBehaviour
 
 
     [SerializeField] private TMP_Text dialogueText;
-    [SerializeField] private CanvasGroup playerHandContentHolder;
+    [SerializeField] private Transform playerHandContentHolder;
 
     [SerializeField] private Transform discardPileContainer;
     private GameObject currentDiscardCardView;
 
     [SerializeField] private GameObject wildColorChooserPanel;
-    [SerializeField] private Button[] wildColorButtons;
     [SerializeField] private Canvas pausePanel;
     [SerializeField] private Canvas gameOverPanel;
     [SerializeField] private TMP_Text winnerNameText;
@@ -208,12 +207,6 @@ public class UIManager : MonoBehaviour
         wildColorChooserPanel.SetActive(false);
         pausePanel.enabled = false;
         gameOverPanel.enabled = false;
-
-        // Add listeners to wild color buttons
-        for (int i = 0; i < wildColorButtons.Length; i++)
-        {
-            wildColorButtons[i].onClick.AddListener(() => OnWildColorChosen(i));
-        }
         currentDiscardCardView = null;
         Debug.Log("UIManager Initialized.");
     }
@@ -223,18 +216,26 @@ public class UIManager : MonoBehaviour
         dialogueText.text = message;
     }
 
-    public void SetPlayerHandInteractable(bool interactable)
+    public void DisablePlayerHand()
     {
         if (playerHandContentHolder == null) return;
-        playerHandContentHolder.interactable = interactable;       
+        for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
+        {
+            Card_UI card_UI = playerHandContentHolder.transform.GetChild(i).GetComponent<Card_UI>();
+            if (card_UI != null)
+            {
+                card_UI.CardButtonRef.onClick.RemoveAllListeners();
+                card_UI.CoverImageRef.enabled = true;
+            }
+        }
     }
 
     public void UpdatePlayerHandDisplay(IPlayer player)
     {
         // Clear existing cards from hand display
-        foreach (Transform child in playerHandContentHolder.transform)
+        for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
         {
-            Destroy(child.gameObject);
+            Destroy(playerHandContentHolder.transform.GetChild(i).gameObject);
         }
 
         float xOffset = 50f; // Adjust spacing
@@ -249,16 +250,10 @@ public class UIManager : MonoBehaviour
                 Card_UI card_UI = cardView.GetComponent<Card_UI>();
                 if (card_UI != null)
                 {
-                    card_UI.CardButtonRef.interactable = isPlayable;
-                    // Add click listener to cardView if it's the human player's hand
-                    if (player is HumanPlayer)
-                    {
-                        card_UI.CardButtonRef.onClick.RemoveAllListeners(); // Clear previous listeners
-                        card_UI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
-                    }
+                    card_UI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
                     card_UI.CoverImageRef.enabled = !isPlayable;
                 }
-                cardView.transform.localPosition = new Vector3(i * xOffset, 0, 0); // Position cards                
+                cardView.transform.localPosition = new Vector3(i * xOffset, 0, 0);
             }
         }
     }
@@ -308,30 +303,15 @@ public class UIManager : MonoBehaviour
 
     public void ShowWildColorChooser()
     {
-        SetPlayerHandInteractable(false); // Disable hand    
+        DisablePlayerHand(); // Disable hand    
 
         // Enable color buttons
         wildColorChooserPanel.SetActive(true);
-        foreach (Button button in wildColorButtons)
-        {
-            button.interactable = true;
-        }
     }
 
-    private void OnWildColorChosen(int colorIndex)
+    public void OnWildColorChosen(string chosenColor)
     {
-        string chosenColor = "";
-        switch (colorIndex)
-        {
-            case 0: chosenColor = "Red"; break;
-            case 1: chosenColor = "Blue"; break;
-            case 2: chosenColor = "Green"; break;
-            case 3: chosenColor = "Yellow"; break;
-        }
-
         wildColorChooserPanel.SetActive(false);
-        SetPlayerHandInteractable(true); // Re-enable hand
-
         if (pendingWildCard != null)
         {
             // Update card color and play
@@ -340,9 +320,9 @@ public class UIManager : MonoBehaviour
             SetHumanPlayerMadeMove(true);
             UpdatePlayerHandDisplay(currentPlayer);
             UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
-            GameManager.Instance.ChangeColor(chosenColor);
             pendingWildCard = null;
         }
+        GameManager.Instance.SetWildColor(chosenColor);
     }
 
     public void ShowPauseMenu(bool show)
@@ -378,11 +358,14 @@ public class UIManager : MonoBehaviour
     public void OnDrawCardButtonClicked()
     {
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
-        currentPlayer?.DrawCardAction();
-        SetHumanPlayerMadeMove(true);
+        if (currentPlayer != null)
+        {
+            currentPlayer.DrawCardAction();
+            SetHumanPlayerMadeMove(true);
 
-        // Update UI immediately
-        UpdatePlayerHandDisplay(currentPlayer);
+            // Update UI immediately
+            UpdatePlayerHandDisplay(currentPlayer);
+        }
     }
 
     #endregion

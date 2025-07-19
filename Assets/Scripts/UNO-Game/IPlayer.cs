@@ -14,7 +14,7 @@ public interface IPlayer
 
     public bool CanPlayCard(Card card)
     {
-        Card topCard = GameManager.Instance.GetDeckManager()?.TopDiscardCard;
+        Card topCard = GameManager.Instance.GetDeckManager().TopDiscardCard;
         if (topCard == null) return false;
 
         return card.Color == GameManager.Instance.CurrentColor
@@ -101,17 +101,5 @@ public abstract class PlayerBase : IPlayer
         }
         Debug.LogError($"{Name} tried to play card not in hand: {card.Color} {card.Number}");
         return false;
-    }
-
-    public bool CanPlayCard(Card card)
-    {
-        Card topCard = GameManager.Instance.GetDeckManager()?.TopDiscardCard;
-        if (topCard == null) return false;
-
-        return card.Color == GameManager.Instance.CurrentColor
-            || card.Number == topCard.Number
-            || card.Color == topCard.Color
-            || card.IsWild;
-    }
-
+    }  
 }

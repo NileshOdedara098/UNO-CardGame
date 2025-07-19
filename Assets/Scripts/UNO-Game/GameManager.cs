@@ -34,11 +34,6 @@ public class GameManager : MonoBehaviour
         StartGameFlow();
     }
 
-    public void ChangeColor(string newColor)
-    {
-        CurrentColor = newColor;
-    }
-
     private IPlayer currentPlayer;
 
     public void StartGameFlow()
@@ -89,7 +84,7 @@ public class GameManager : MonoBehaviour
         {
             currentPlayer = turnManager.GetCurrentPlayer();
             if (currentPlayer == null) break;
-            
+
             // Handle skip status
             if (currentPlayer.SkipStatus)
             {
@@ -101,18 +96,17 @@ public class GameManager : MonoBehaviour
             }
 
             uiManager.DisplayDialogue($"It's {currentPlayer.Name}'s turn!");
-            yield return new WaitForSeconds(1.0f);
-
             // Disable human hand if not their turn
             if (currentPlayer is HumanPlayer)
             {
-                uiManager.SetPlayerHandInteractable(true);
                 uiManager.SetHumanPlayerMadeMove(false);
+                uiManager.UpdatePlayerHandDisplay(currentPlayer);
             }
             else
             {
-                uiManager.SetPlayerHandInteractable(false); // Disable cards
+                uiManager.DisablePlayerHand();
             }
+            yield return new WaitForSeconds(1.0f);
 
             currentPlayer.TakeTurn();
 
@@ -130,7 +124,7 @@ public class GameManager : MonoBehaviour
             }
 
             // Disable hand after turn ends
-            uiManager.SetPlayerHandInteractable(false);
+            uiManager.DisablePlayerHand();
 
             // AFTER turn processing:
             if (currentPlayer.CardsLeft == 0)
@@ -155,14 +149,8 @@ public class GameManager : MonoBehaviour
 
         uiManager.DisplayDialogue($"{player.Name} played {cardType}");
 
-        if (card.IsWild)
+        if (!card.IsWild)
         {
-            // For wild cards, immediately update current color
-            CurrentColor = card.Color;
-        }
-        else
-        {
-            // For normal cards, update current color to card's color
             CurrentColor = card.Color;
         }
 
@@ -183,18 +171,18 @@ public class GameManager : MonoBehaviour
                 uiManager.DisplayDialogue($"{player.Name} reversed direction!");
                 ReverseGameDirection();
                 break;
-            case CardType_UNO.Wild_DrawTwo:
+            case CardType_UNO.DrawTwo:
                 uiManager.DisplayDialogue($"{player.Name} forced next player to draw!");
                 DrawCardsToNextPlayer(2);
+                SkipNextPlayerTurn();
                 break;
             case CardType_UNO.Wild_ColorChange:
                 uiManager.DisplayDialogue($"{player.Name} chose {card.Color}!");
-                SetWildColor(card.Color);
                 break;
             case CardType_UNO.Wild_DrawFour:
                 uiManager.DisplayDialogue($"{player.Name} forced next player to draw!");
                 DrawCardsToNextPlayer(4);
-                SetWildColor(card.Color);
+                SkipNextPlayerTurn();
                 break;
             case CardType_UNO.Number:
             default:
@@ -221,17 +209,17 @@ public class GameManager : MonoBehaviour
 
     public void SkipNextPlayerTurn()
     {
-        IPlayer nextPlayer = turnManager.GetCurrentPlayer(); // Get player who will be skipped
+        IPlayer nextPlayer = turnManager.GetNextPlayer();
         if (nextPlayer != null)
         {
-            nextPlayer.SkipStatus = true; // Mark as skipped
+            nextPlayer.SkipStatus = true;
             uiManager.DisplayDialogue($"{nextPlayer.Name}'s turn will be skipped!");
         }
     }
 
     public void DrawCardsToNextPlayer(int count)
     {
-        IPlayer nextPlayer = turnManager.GetCurrentPlayer(); // Get player to draw
+        IPlayer nextPlayer = turnManager.GetNextPlayer();
         if (nextPlayer != null)
         {
             uiManager.DisplayDialogue($"{nextPlayer.Name} must draw {count} cards!");
@@ -246,6 +234,7 @@ public class GameManager : MonoBehaviour
     public void SetWildColor(string color)
     {
         CurrentColor = color;
+        Debug.Log($"Wild color changed to: {color}");
         uiManager.DisplayDialogue($"Wild color set to {color}!");
     }
 

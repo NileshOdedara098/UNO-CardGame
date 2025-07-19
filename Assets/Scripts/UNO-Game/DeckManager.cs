@@ -11,7 +11,7 @@ public class DeckManager : MonoBehaviour
     private List<Card> discardPile = new List<Card>();
     public List<Card> Deck => deck;
     public List<Card> DiscardPile => discardPile;
-    public Card TopDiscardCard => discardPile.Count > 0 ? discardPile[^1] : null;
+    public Card TopDiscardCard => discardPile.Count > 0 ? discardPile[discardPile.Count - 1] : null;
 
     #endregion    
 
@@ -124,7 +124,7 @@ public class DeckManager : MonoBehaviour
         {
             middleText = card.Number.ToString();
         }
-        else if (card.Type != CardType_UNO.Wild_DrawTwo && card.Type != CardType_UNO.Wild_DrawFour)
+        else if (card.Type != CardType_UNO.DrawTwo && card.Type != CardType_UNO.Wild_DrawFour)
         {
             cornerImage = GetActionSprite(card.Type);
             middleImageSprite = cornerImage;
@@ -158,7 +158,7 @@ public class DeckManager : MonoBehaviour
             CardType_UNO.Skip => GameManager.Instance.CardDB.SkipSignSprite,
             CardType_UNO.Reverse => GameManager.Instance.CardDB.ReverseSignSprite,
             CardType_UNO.Wild_ColorChange => GameManager.Instance.CardDB.ColorChangeSprite,
-            CardType_UNO.Wild_DrawTwo => GameManager.Instance.CardDB.DrawTwoCardsSprite,
+            CardType_UNO.DrawTwo => GameManager.Instance.CardDB.DrawTwoCardsSprite,
             CardType_UNO.Wild_DrawFour => GameManager.Instance.CardDB.DrawFourCardsSprite,
             _ => null
         };
