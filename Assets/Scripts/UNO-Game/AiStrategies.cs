@@ -32,8 +32,8 @@ public class WildCardStrategy : IAiStrategy
         Card wildCard = aiPlayer.Hand.FirstOrDefault(c => c.IsWild);
         if (wildCard != null)
         {
-            GameManager.Instance.ChangeColor(aiPlayer.ChooseMostCommonColor());            
             aiPlayer.PlayCard(wildCard);
+            GameManager.Instance.ChangeColor(aiPlayer.ChooseMostCommonColor());            
         }
         else
         {

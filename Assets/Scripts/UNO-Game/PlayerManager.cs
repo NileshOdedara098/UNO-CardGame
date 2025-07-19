@@ -1,9 +1,24 @@
-// PlayerManager.cs
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerManager : MonoBehaviour
 {
+    public static class PlayerFactory
+    {
+        public static IPlayer CreatePlayer(PlayerType type, string name) 
+        {
+            return type switch
+            {
+                PlayerType.Human => new HumanPlayer(name),
+                PlayerType.AI => new AiPlayer(name),
+                _ => throw new ArgumentException("Invalid player type")
+            };
+        }
+    }
+
+    public enum PlayerType { Human, AI }
+
     private List<IPlayer> players = new List<IPlayer>();
 
     public List<IPlayer> Players => players;
@@ -13,12 +28,15 @@ public class PlayerManager : MonoBehaviour
         players.Clear();
         // Create Human Player
         players.Add(PlayerFactory.CreatePlayer(PlayerType.Human, "You"));
+        GameManager.Instance.GetUIManager().PlayerProfiles[0].PlayerNamesTexts.text = $"You";
+        GameManager.Instance.GetUIManager().PlayerProfiles[0].PlayerProfileGO.SetActive(true);
 
         // Create AI Players
         for (int i = 0; i < numberOfAIPlayers; i++)
         {
             players.Add(PlayerFactory.CreatePlayer(PlayerType.AI, $"AI Player {i + 1}"));
-            GameManager.Instance.GetUIManager().aiPlayerProfiles[i].AIPlayerNamesTexts.text = $"AI Player {i + 1}";
+            GameManager.Instance.GetUIManager().PlayerProfiles[i + 1].PlayerNamesTexts.text = $"AI Player {i + 1}";
+            GameManager.Instance.GetUIManager().PlayerProfiles[i + 1].PlayerProfileGO.SetActive(true);
         }
         Debug.Log($"PlayerManager initialized with {players.Count} players.");
     }
@@ -36,11 +54,8 @@ public class PlayerManager : MonoBehaviour
                 }
             }
             Debug.Log($"{player.Name} received {player.CardsLeft} cards.");
-            var UIRef = GameManager.Instance.GetUIManager().aiPlayerProfiles.Find(x => x.AIPlayerNamesTexts.text == player.Name);
-            if (UIRef != null)
-            {
-                UIRef.AIPlayerHandTexts.text = player.CardsLeft.ToString();
-            }
+            var UIRef = GameManager.Instance.GetUIManager().PlayerProfiles.Find(x => x.PlayerNamesTexts.text.Equals(player.Name));
+            UIRef.PlayerHandTexts.text = player.CardsLeft.ToString();
         }
     }
 }

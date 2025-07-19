@@ -36,7 +36,7 @@ public class GameManager : MonoBehaviour
 
     public void ChangeColor(string newColor)
     {
-        CurrentColor  = newColor;
+        CurrentColor = newColor;
     }
 
     private IPlayer currentPlayer;
@@ -89,7 +89,7 @@ public class GameManager : MonoBehaviour
         {
             currentPlayer = turnManager.GetCurrentPlayer();
             if (currentPlayer == null) break;
-
+            
             // Handle skip status
             if (currentPlayer.SkipStatus)
             {
@@ -103,10 +103,15 @@ public class GameManager : MonoBehaviour
             uiManager.DisplayDialogue($"It's {currentPlayer.Name}'s turn!");
             yield return new WaitForSeconds(1.0f);
 
-            // Reset human move flag BEFORE their turn starts
+            // Disable human hand if not their turn
             if (currentPlayer is HumanPlayer)
             {
+                uiManager.SetPlayerHandInteractable(true);
                 uiManager.SetHumanPlayerMadeMove(false);
+            }
+            else
+            {
+                uiManager.SetPlayerHandInteractable(false); // Disable cards
             }
 
             currentPlayer.TakeTurn();
@@ -124,6 +129,9 @@ public class GameManager : MonoBehaviour
                 yield return new WaitForSeconds(1.0f);
             }
 
+            // Disable hand after turn ends
+            uiManager.SetPlayerHandInteractable(false);
+
             // AFTER turn processing:
             if (currentPlayer.CardsLeft == 0)
             {
@@ -140,11 +148,22 @@ public class GameManager : MonoBehaviour
 
     public void ProcessPlayedCard(IPlayer player, Card card)
     {
-        // Add validation
-        if (player == null || card == null)
+        // Add detailed play message
+        string cardType = card.Type == CardType_UNO.Number ?
+            $"{card.Color} {card.Number}" :
+            $"{card.Color} {card.Type}";
+
+        uiManager.DisplayDialogue($"{player.Name} played {cardType}");
+
+        if (card.IsWild)
         {
-            Debug.LogError("Invalid player or card in ProcessPlayedCard");
-            return;
+            // For wild cards, immediately update current color
+            CurrentColor = card.Color;
+        }
+        else
+        {
+            // For normal cards, update current color to card's color
+            CurrentColor = card.Color;
         }
 
         deckManager.DiscardCard(card);
@@ -157,23 +176,23 @@ public class GameManager : MonoBehaviour
         switch (card.Type)
         {
             case CardType_UNO.Skip:
-                Debug.Log($"Applying Skip effect by {player.Name}'s play.");
+                uiManager.DisplayDialogue($"{player.Name} skipped next player!");
                 SkipNextPlayerTurn();
                 break;
             case CardType_UNO.Reverse:
-                Debug.Log($"Applying Reverse effect by {player.Name}'s play.");
+                uiManager.DisplayDialogue($"{player.Name} reversed direction!");
                 ReverseGameDirection();
                 break;
             case CardType_UNO.Wild_DrawTwo:
-                Debug.Log($"Applying Draw Two effect by {player.Name}'s play.");
+                uiManager.DisplayDialogue($"{player.Name} forced next player to draw!");
                 DrawCardsToNextPlayer(2);
                 break;
             case CardType_UNO.Wild_ColorChange:
-                Debug.Log($"Applying Wild effect by {player.Name}'s play. Color chosen: {card.Color}");
+                uiManager.DisplayDialogue($"{player.Name} chose {card.Color}!");
                 SetWildColor(card.Color);
                 break;
             case CardType_UNO.Wild_DrawFour:
-                Debug.Log($"Applying Wild Draw Four effect by {player.Name}'s play. Color chosen: {card.Color}");
+                uiManager.DisplayDialogue($"{player.Name} forced next player to draw!");
                 DrawCardsToNextPlayer(4);
                 SetWildColor(card.Color);
                 break;
@@ -189,11 +208,11 @@ public class GameManager : MonoBehaviour
         Card drawnCard = deckManager.DrawCard();
         if (drawnCard != null)
         {
-            aiPlayer.AddCard(drawnCard);            
+            uiManager.DisplayDialogue($"{aiPlayer.Name} drew a card");
+            aiPlayer.AddCard(drawnCard);
         }
     }
 
-    // Example methods for special card effects handled by EffectManager
     public void ReverseGameDirection()
     {
         turnManager.ReverseDirection();
@@ -229,5 +248,5 @@ public class GameManager : MonoBehaviour
         CurrentColor = color;
         uiManager.DisplayDialogue($"Wild color set to {color}!");
     }
-    
+
 }

@@ -1,4 +1,3 @@
-// IPlayer.cs - Better interface naming
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -9,26 +8,28 @@ public interface IPlayer
     int CardsLeft { get; }
     void TakeTurn();
     void AddCard(Card card);
-    // Add skipStatus if it's a common player state, or move to PlayerBase
-    bool SkipStatus { get; set; } // Changed to property for consistency
-    List<Card> Hand { get; } // Added to allow external access to player hand for UI/AI
+
+    bool SkipStatus { get; set; }
+    List<Card> Hand { get; }
 
     public bool CanPlayCard(Card card)
     {
         Card topCard = GameManager.Instance.GetDeckManager()?.TopDiscardCard;
+        if (topCard == null) return false;
+
         return card.Color == GameManager.Instance.CurrentColor
             || card.Number == topCard.Number
+            || card.Color == topCard.Color
             || card.IsWild;
     }
 }
 
-// PlayerBase.cs - Abstract base class
 public abstract class PlayerBase : IPlayer
 {
     public string Name { get; protected set; }
     public int CardsLeft => hand.Count;
-    public bool SkipStatus { get; set; } // Implemented from IPlayer
-    public List<Card> Hand => hand; // Public accessor for hand
+    public bool SkipStatus { get; set; }
+    public List<Card> Hand => hand;
 
     protected List<Card> hand = new List<Card>();
 
@@ -65,8 +66,9 @@ public abstract class PlayerBase : IPlayer
     public List<Card> GetPlayableCards(Card discardCard)
     {
         return hand.Where(c =>
-            c.Color == discardCard.Color ||
+            c.Color == GameManager.Instance.CurrentColor ||
             c.Number == discardCard.Number ||
+            c.Color == discardCard.Color ||
             c.IsWild).ToList();
     }
 
@@ -93,24 +95,22 @@ public abstract class PlayerBase : IPlayer
     {
         if (hand.Remove(card))
         {
+            var UIRef = GameManager.Instance.GetUIManager().PlayerProfiles.Find(x => x.PlayerNamesTexts.text.Equals(Name));
+            UIRef.PlayerHandTexts.text = CardsLeft.ToString();
             return true;
         }
         Debug.LogError($"{Name} tried to play card not in hand: {card.Color} {card.Number}");
-        var UIRef = GameManager.Instance.GetUIManager().aiPlayerProfiles.Find(x => x.AIPlayerNamesTexts.text == Name);
-        UIRef.AIPlayerHandTexts.text = CardsLeft.ToString();
         return false;
     }
 
     public bool CanPlayCard(Card card)
     {
-        var deckManager = GameManager.Instance?.GetDeckManager();
-        Card topCard = deckManager?.TopDiscardCard;
-
-        if (topCard == null)
-            return false; // Or true, depending on your game logic
+        Card topCard = GameManager.Instance.GetDeckManager()?.TopDiscardCard;
+        if (topCard == null) return false;
 
         return card.Color == GameManager.Instance.CurrentColor
             || card.Number == topCard.Number
+            || card.Color == topCard.Color
             || card.IsWild;
     }
 

@@ -6,17 +6,36 @@ using UnityEngine;
 using UnityEngine.UI;
 
 [Serializable]
-public class AiPlayerProfiles
+public class PlayerProfiles
 {
-    public GameObject AIPlayerProfileGO;
-    public TMP_Text AIPlayerNamesTexts;
-    public TMP_Text AIPlayerHandTexts;
+    public GameObject PlayerProfileGO;
+    public TMP_Text PlayerNamesTexts;
+    public TMP_Text PlayerHandTexts;
 }
 
 public class UIManager : MonoBehaviour
 {
+
+    #region Variables
+
+    [SerializeField] public RectTransform canvasTransform;
+    public Toggle[] aiPlayerToggles;
+
+    private float scrollTimer = 0;
+    private const float SCROLL_SPEED = 0.5f;
+    [SerializeField] float xOffset = -150f;
+    [SerializeField] int minAmountOfCard = 6;
+    private float cardWidth;
+    private float scrollStartX;
+    private List<RectTransform> scrollingCards = new List<RectTransform>();
+
+    [SerializeField] private Canvas MainMenuUIRef;
+    [SerializeField] private Canvas AISelectionUIRef;
+    [SerializeField] private Canvas GameplayUIRef;
+
+
     [SerializeField] private TMP_Text dialogueText;
-    [SerializeField] private Transform playerHandContentHolder;
+    [SerializeField] private CanvasGroup playerHandContentHolder;
 
     [SerializeField] private Transform discardPileContainer;
     private GameObject currentDiscardCardView;
@@ -28,7 +47,7 @@ public class UIManager : MonoBehaviour
     [SerializeField] private TMP_Text winnerNameText;
 
     [Header("AI Player UI")]
-    public List<AiPlayerProfiles> aiPlayerProfiles = new List<AiPlayerProfiles>();
+    public List<PlayerProfiles> PlayerProfiles = new List<PlayerProfiles>();
 
     private Card pendingWildCard;
 
@@ -36,6 +55,151 @@ public class UIManager : MonoBehaviour
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
 
+    #endregion
+
+    #region Unity Default Methods
+
+    void Start()
+    {
+        InitializeMenuCards();
+    }
+
+    void Update()
+    {
+        scrollTimer += Time.deltaTime;
+        if (scrollTimer >= SCROLL_SPEED)
+        {
+            ScrollMenuCards();
+            scrollTimer = 0;
+        }
+    }
+
+    #endregion
+
+    #region Main Menu Methods
+
+    private void InitializeMenuCards()
+    {
+        // Clear existing cards
+        foreach (RectTransform cardObj in scrollingCards)
+        {
+            Destroy(cardObj.gameObject);
+        }
+        scrollingCards.Clear();
+
+        // Create and measure a sample card
+        List<Card> tempCards = GameManager.Instance.CardDB.CreateFullDeck();
+        Shuffle(tempCards);
+
+        if (tempCards.Count == 0) return;
+
+        // Create first card to measure width
+        RectTransform sampleCard = GameManager.Instance.GetDeckManager().CreateCardView(
+            tempCards[0],
+            canvasTransform
+        ).GetComponent<RectTransform>();
+
+        cardWidth = sampleCard.rect.width;
+        Destroy(sampleCard.gameObject);
+
+        // Calculate starting position (left edge + half card width)
+        scrollStartX = -canvasTransform.rect.width / 2 + cardWidth / 2;
+
+        // Create visible cards
+        for (int i = 0; i < Mathf.Min(minAmountOfCard, tempCards.Count); i++)
+        {
+            RectTransform cardView = GameManager.Instance.GetDeckManager().CreateCardView(
+                tempCards[i],
+                canvasTransform
+            ).GetComponent<RectTransform>();
+
+            if (cardView != null)
+            {
+                // Position card based on canvas width
+                cardView.anchoredPosition = new Vector2(
+                    scrollStartX + (i * xOffset),
+                    0f
+                );
+                scrollingCards.Add(cardView);
+            }
+        }
+    }
+
+    private void Shuffle<T>(List<T> list)
+    {
+        int n = list.Count;
+        while (n > 1)
+        {
+            n--;
+            int k = UnityEngine.Random.Range(0, n + 1);
+            T value = list[k];
+            list[k] = list[n];
+            list[n] = value;
+        }
+    }
+
+    private void ScrollMenuCards()
+    {
+        if (scrollingCards.Count == 0) return;
+
+        // Move last card to front for rightward scrolling
+        RectTransform lastCard = scrollingCards[scrollingCards.Count - 1];
+        scrollingCards.RemoveAt(scrollingCards.Count - 1);
+        scrollingCards.Insert(0, lastCard);
+
+        // Reposition all cards
+        for (int i = 0; i < scrollingCards.Count; i++)
+        {
+            scrollingCards[i].anchoredPosition = new Vector2(
+                scrollStartX + (i * xOffset),
+                0f
+            );
+        }
+    }
+
+    public void OpenAIToggleUI()
+    {
+        MainMenuUIRef.enabled = false;
+        AISelectionUIRef.enabled = true;
+    }
+
+    public void OpenMainMenuUI()
+    {
+        AISelectionUIRef.enabled = false;
+        MainMenuUIRef.enabled = true;
+    }
+
+    public void StartGameButton()
+    {
+        int numberOfAI = 0;
+        // Use toggle index instead of name parsing
+        for (int i = 0; i < aiPlayerToggles.Length; i++)
+        {
+            if (aiPlayerToggles[i].isOn)
+            {
+                // +1 because index 0 = 1 AI, index 1 = 2 AI, etc.
+                numberOfAI = i + 1;
+                break;
+            }
+        }
+
+        AISelectionUIRef.enabled = false;
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.StartGame(numberOfAI);
+            GameplayUIRef.enabled = true;
+        }
+        else
+        {
+            Debug.LogError("GameManager.Instance is null. Cannot start game.");
+            // Optional: Re-enable menu if game can't start
+            AISelectionUIRef.enabled = true;
+        }
+    }
+
+    #endregion
+
+    #region Management Methods
 
     public void Initialize()
     {
@@ -48,7 +212,7 @@ public class UIManager : MonoBehaviour
         // Add listeners to wild color buttons
         for (int i = 0; i < wildColorButtons.Length; i++)
         {
-            wildColorButtons[i].onClick.AddListener(() => OnWildColorChosen(i));            
+            wildColorButtons[i].onClick.AddListener(() => OnWildColorChosen(i));
         }
         currentDiscardCardView = null;
         Debug.Log("UIManager Initialized.");
@@ -59,10 +223,16 @@ public class UIManager : MonoBehaviour
         dialogueText.text = message;
     }
 
+    public void SetPlayerHandInteractable(bool interactable)
+    {
+        if (playerHandContentHolder == null) return;
+        playerHandContentHolder.interactable = interactable;       
+    }
+
     public void UpdatePlayerHandDisplay(IPlayer player)
     {
         // Clear existing cards from hand display
-        foreach (Transform child in playerHandContentHolder)
+        foreach (Transform child in playerHandContentHolder.transform)
         {
             Destroy(child.gameObject);
         }
@@ -71,7 +241,7 @@ public class UIManager : MonoBehaviour
         for (int i = 0; i < player.Hand.Count; i++)
         {
             Card card = player.Hand[i];
-            GameObject cardView = CardManager.Instance.CreateCardView(card, playerHandContentHolder);
+            GameObject cardView = GameManager.Instance.GetDeckManager().CreateCardView(card, playerHandContentHolder.transform);
             if (cardView != null)
             {
                 // Add visual indicator for playable cards
@@ -99,7 +269,7 @@ public class UIManager : MonoBehaviour
 
         // Keep a reference to the old card
         GameObject oldCard = currentDiscardCardView;
-        currentDiscardCardView = CardManager.Instance.CreateCardView(topCard, discardPileContainer);
+        currentDiscardCardView = GameManager.Instance.GetDeckManager().CreateCardView(topCard, discardPileContainer);
         if (currentDiscardCardView == null)
         {
             Debug.LogError($"[UIManager] Could not create CardView for {topCard.Color} {topCard.Number} {topCard.Type}");
@@ -116,7 +286,6 @@ public class UIManager : MonoBehaviour
         }
     }
 
-
     private IEnumerator PlayDiscardAnimation(GameObject cardView)
     {
         // Example animation - scale from small to normal
@@ -132,22 +301,14 @@ public class UIManager : MonoBehaviour
                 elapsed / duration
             );
             elapsed += Time.deltaTime;
+            cardView.transform.localScale = Vector3.one;
             yield return null;
         }
-
-        cardView.transform.localScale = Vector3.one;
     }
 
     public void ShowWildColorChooser()
     {
-
-        // Disable card interactions while color chooser is active
-        foreach (Transform card in playerHandContentHolder)
-        {
-            Card_UI card_UI = card.GetComponentInChildren<Card_UI>();
-            if (card_UI != null)
-                card_UI.CardButtonRef.interactable = false;
-        }
+        SetPlayerHandInteractable(false); // Disable hand    
 
         // Enable color buttons
         wildColorChooserPanel.SetActive(true);
@@ -169,26 +330,17 @@ public class UIManager : MonoBehaviour
         }
 
         wildColorChooserPanel.SetActive(false);
-
-        // Re-enable card interactions
-        foreach (Transform card in playerHandContentHolder)
-        {
-            Button button = card.GetComponentInChildren<Button>();
-            if (button != null) button.interactable = true;
-        }
+        SetPlayerHandInteractable(true); // Re-enable hand
 
         if (pendingWildCard != null)
         {
             // Update card color and play
-            GameManager.Instance.ChangeColor(chosenColor);
             var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
-            if (currentPlayer != null)
-            {
-                currentPlayer.PlaySelectedCard(pendingWildCard);
-                SetHumanPlayerMadeMove(true);
-                UpdatePlayerHandDisplay(currentPlayer);
-                UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
-            }
+            currentPlayer.PlaySelectedCard(pendingWildCard);
+            SetHumanPlayerMadeMove(true);
+            UpdatePlayerHandDisplay(currentPlayer);
+            UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
+            GameManager.Instance.ChangeColor(chosenColor);
             pendingWildCard = null;
         }
     }
@@ -232,4 +384,7 @@ public class UIManager : MonoBehaviour
         // Update UI immediately
         UpdatePlayerHandDisplay(currentPlayer);
     }
+
+    #endregion
+
 }

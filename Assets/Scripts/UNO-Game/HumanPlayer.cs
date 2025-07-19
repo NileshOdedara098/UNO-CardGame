@@ -2,7 +2,7 @@
 
 public class HumanPlayer : PlayerBase 
 {    
-    public HumanPlayer(string name) : base(name) { } // Call base constructor
+    public HumanPlayer(string name) : base(name) { } 
    
     public override void TakeTurn() // Implements IPlayer.TakeTurn
     {
@@ -22,6 +22,7 @@ public class HumanPlayer : PlayerBase
         Card drawn = GameManager.Instance.GetDeckManager().DrawCard();
         if (drawn != null)
         {
+            GameManager.Instance.GetUIManager().DisplayDialogue($"{Name} drew a card");
             AddCard(drawn);
             GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(this);
         }
