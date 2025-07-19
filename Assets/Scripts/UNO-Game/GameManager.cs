@@ -58,10 +58,11 @@ public class GameManager : MonoBehaviour
             attempts++;
         }
 
-        // Fallback if no valid card found
         if (firstDiscardCard == null || attempts >= maxAttempts)
         {
+            // Create valid fallback card
             firstDiscardCard = new Card(0, "Red", CardType_UNO.Number);
+            Debug.LogWarning("Using fallback starting card");
         }
 
         deckManager.DiscardCard(firstDiscardCard);
@@ -149,10 +150,8 @@ public class GameManager : MonoBehaviour
 
         uiManager.DisplayDialogue($"{player.Name} played {cardType}");
 
-        if (!card.IsWild)
-        {
-            CurrentColor = card.Color;
-        }
+        // Always update current color based on card
+        CurrentColor = card.IsWild ? CurrentColor : card.Color;
 
         deckManager.DiscardCard(card);
         uiManager.UpdateDiscardPileDisplay(card);

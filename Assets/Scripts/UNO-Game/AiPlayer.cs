@@ -28,19 +28,19 @@ public class AiPlayer : PlayerBase
     private IAiStrategy GetBestStrategy()
     {
         Card topDiscard = GameManager.Instance.GetDeckManager().TopDiscardCard;
-
         if (topDiscard == null) return new DrawCardStrategy();
+        
+        var playableCards = Hand.Where(c => CanPlayCard(c)).ToList();
+        if (playableCards.Count == 0)
+            return new DrawCardStrategy();
+        
+        var nonWild = playableCards.Where(c => !c.IsWild).ToList();
+        if (nonWild.Count > 0)
+            return new ColorMatchStrategy();
 
-        if (CanPlayOn(topDiscard))
-        {
-            return Hand.Exists(c => c.IsWild)
-                ? new WildCardStrategy()
-                : new ColorMatchStrategy();
-        }
-        return new DrawCardStrategy();
+        return new WildCardStrategy();
     }
-
-    // Add this method to fix the error
+    
     public string ChooseMostCommonColor()
     {
         var colorCounts = Hand

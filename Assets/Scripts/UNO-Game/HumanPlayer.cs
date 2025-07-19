@@ -22,9 +22,17 @@ public class HumanPlayer : PlayerBase
         Card drawn = GameManager.Instance.GetDeckManager().DrawCard();
         if (drawn != null)
         {
-            GameManager.Instance.GetUIManager().DisplayDialogue($"{Name} drew a card");
             AddCard(drawn);
+            GameManager.Instance.GetUIManager().DisplayDialogue($"{Name} drew a card");
             GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(this);
+
+            // Check if drawn card is playable
+            if (drawn.IsPlayable())
+            {
+                GameManager.Instance.GetUIManager().DisplayDialogue(
+                    $"Play {drawn.Color} {drawn.Number}?");
+                // Highlight drawn card in UI
+            }
         }
     }
 

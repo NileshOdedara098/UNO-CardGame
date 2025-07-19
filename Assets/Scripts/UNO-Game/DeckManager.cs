@@ -66,21 +66,12 @@ public class DeckManager : MonoBehaviour
 
     private void ResetDeckFromDiscard()
     {
-        if (discardPile.Count <= 1)
-        {
-            Debug.LogWarning("Discard pile too small to reset deck.");
-            return;
-        }
-
-        // Take all but the top card from discard pile
-        Card topCard = discardPile[^1];
-        deck = discardPile.Take(discardPile.Count - 1).ToList();
-
+        var topCard = discardPile.Last();
+        var toReshuffle = discardPile.Take(discardPile.Count - 1).ToList();
+        deck.AddRange(toReshuffle);
         discardPile.Clear();
         discardPile.Add(topCard);
-
         ShuffleDeck();
-        Debug.Log($"Deck reset from discard pile. New deck size: {deck.Count}");
     }
 
     #endregion

@@ -10,7 +10,7 @@ public class ColorMatchStrategy : IAiStrategy
     public void ExecuteTurn(AiPlayer aiPlayer)
     {
         Card topDiscard = GameManager.Instance.GetDeckManager().TopDiscardCard;
-        var playableCards = aiPlayer.GetPlayableCards(topDiscard)
+        var playableCards = aiPlayer.GetPlayableCards()
             .Where(c => !c.IsWild)
             .ToList();
 
@@ -29,9 +29,14 @@ public class WildCardStrategy : IAiStrategy
 {
     public void ExecuteTurn(AiPlayer aiPlayer)
     {
-        Card wildCard = aiPlayer.Hand.FirstOrDefault(c => c.IsWild);
-        if (wildCard != null)
+        var validWildCards = aiPlayer.Hand
+            .Where(c => c.IsWild && aiPlayer.CanPlayCard(c))
+            .ToList();
+
+        // FIXED: Use Count property instead of method
+        if (validWildCards.Count > 0)
         {
+            Card wildCard = validWildCards[0];
             aiPlayer.PlayCard(wildCard);
             GameManager.Instance.SetWildColor(aiPlayer.ChooseMostCommonColor());
         }

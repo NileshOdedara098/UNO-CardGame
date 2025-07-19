@@ -237,23 +237,22 @@ public class UIManager : MonoBehaviour
         {
             Destroy(playerHandContentHolder.transform.GetChild(i).gameObject);
         }
-
-        float xOffset = 50f; // Adjust spacing
         for (int i = 0; i < player.Hand.Count; i++)
         {
             Card card = player.Hand[i];
             GameObject cardView = GameManager.Instance.GetDeckManager().CreateCardView(card, playerHandContentHolder.transform);
             if (cardView != null)
-            {
-                // Add visual indicator for playable cards
+            {                
                 bool isPlayable = player.CanPlayCard(card);
                 Card_UI card_UI = cardView.GetComponent<Card_UI>();
                 if (card_UI != null)
                 {
-                    card_UI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
                     card_UI.CoverImageRef.enabled = !isPlayable;
+                    if (isPlayable)
+                        card_UI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
+                    else
+                        card_UI.CardButtonRef.onClick.RemoveAllListeners();
                 }
-                cardView.transform.localPosition = new Vector3(i * xOffset, 0, 0);
             }
         }
     }

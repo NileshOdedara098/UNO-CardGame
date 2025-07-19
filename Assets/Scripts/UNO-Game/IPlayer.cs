@@ -14,13 +14,17 @@ public interface IPlayer
 
     public bool CanPlayCard(Card card)
     {
-        Card topCard = GameManager.Instance.GetDeckManager().TopDiscardCard;
-        if (topCard == null) return false;
+        if (card.Type == CardType_UNO.Wild_DrawFour)
+        {
+            // Check if player has matching color card (cheating prevention)
+            bool hasColorMatch = Hand.Any(c =>
+                !c.IsWild &&
+                c.Color == GameManager.Instance.CurrentColor);
 
-        return card.Color == GameManager.Instance.CurrentColor
-            || card.Number == topCard.Number
-            || card.Color == topCard.Color
-            || card.IsWild;
+            if (hasColorMatch) return false;
+        }
+
+        return card.IsPlayable();
     }
 }
 
@@ -55,21 +59,24 @@ public abstract class PlayerBase : IPlayer
         return hand.Exists(c => c.IsWild);
     }
 
-    public bool CanPlayOn(Card discardCard)
+    public bool CanPlayCard(Card card)
     {
-        return hand.Exists(c =>
-            c.Color == discardCard.Color ||
-            c.Number == discardCard.Number ||
-            c.IsWild);
+        if (card.Type == CardType_UNO.Wild_DrawFour)
+        {
+            // Wild Draw Four validation
+            bool hasColorMatch = Hand.Any(c =>
+                !c.IsWild &&
+                c.Color == GameManager.Instance.CurrentColor);
+
+            if (hasColorMatch) return false;
+        }
+
+        return card.IsPlayable();
     }
 
-    public List<Card> GetPlayableCards(Card discardCard)
+    public List<Card> GetPlayableCards()
     {
-        return hand.Where(c =>
-            c.Color == GameManager.Instance.CurrentColor ||
-            c.Number == discardCard.Number ||
-            c.Color == discardCard.Color ||
-            c.IsWild).ToList();
+        return Hand.Where(c => c.IsPlayable()).ToList();
     }
 
     public bool HasCard(Card card) => hand.Contains(card);

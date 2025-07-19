@@ -125,6 +125,20 @@ public class Card
         Color = color;
         Type = type;
     }
+
+    public bool IsPlayable()
+    {
+        Card topCard = GameManager.Instance.GetDeckManager().TopDiscardCard;
+        if (topCard == null) return false;
+
+        string currentColor = GameManager.Instance.CurrentColor;
+
+        if (IsWild) return true;
+
+        return Color == currentColor ||
+               Color == topCard.Color ||
+               Number == topCard.Number;
+    }
 }
 
 public enum CardType_UNO
