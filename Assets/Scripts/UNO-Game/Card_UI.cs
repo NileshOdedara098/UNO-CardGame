@@ -6,6 +6,8 @@ public class Card_UI : MonoBehaviour
 {
     #region Variables
 
+    public Card CardData { get; set; }
+
     [Header("Card Bg")]
     [SerializeField] private Image cardBgImageRef;
 
@@ -128,29 +130,11 @@ public class Card
 
     public bool IsPlayable()
     {
-        Card topCard = GameManager.Instance.GetDeckManager().TopDiscardCard;
+        Card topCard = GameManager.Instance?.GetDeckManager()?.TopDiscardCard;
         if (topCard == null) return false;
 
         string currentColor = GameManager.Instance.CurrentColor;
-
-        if (IsWild) return true;
-
-        // Match by color is always allowed
-        if (Color == currentColor)
-            return true;
-
-        // Match by exact number (only for number cards)
-        if (Type == CardType_UNO.Number && topCard.Type == CardType_UNO.Number)
-        {
-            return Number == topCard.Number;
-        }
-        // Match by action type (for non-number cards)
-        else if (Type != CardType_UNO.Number && Type == topCard.Type)
-        {
-            return true;
-        }
-
-        return false;
+        return RuleEngine.CanPlay(this, topCard, currentColor);
     }
 }
 

@@ -4,8 +4,7 @@ using UnityEngine;
 public class CardData_UNO : ScriptableObject
 {
     public int number;
-    public string color;
-    public GameObject prefab;
+    public string color;    
     public Sprite sprite;    
     public Color colorTint;    
     

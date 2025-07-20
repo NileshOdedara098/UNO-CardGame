@@ -93,9 +93,27 @@ public class DeckManager : MonoBehaviour
             return null;
         }
 
-        GameObject cardObj = Instantiate(data.prefab, parent);
+        GameObject cardObj = Instantiate(GameManager.Instance.GetUIManager().cardPrefab, parent);
         ConfigureCardView(cardObj, card, data);
         return cardObj;
+    }
+
+    public void ConfigureCardView(GameObject cardObj, Card card)
+    {
+        if (card == null)
+        {
+            Debug.LogError("Attempted to configure view for null card");
+            return;
+        }
+
+        CardData_UNO data = GameManager.Instance.CardDB.GetCardData(card.Number, card.Color);
+        if (data == null)
+        {
+            Debug.LogError($"CardData for {card.Color} {card.Number} {card.Type} not found!");
+            return;
+        }
+
+        ConfigureCardView(cardObj, card, data);
     }
 
     private void ConfigureCardView(GameObject cardObj, Card card, CardData_UNO data)

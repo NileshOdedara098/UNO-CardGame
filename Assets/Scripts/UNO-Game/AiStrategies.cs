@@ -32,8 +32,7 @@ public class WildCardStrategy : IAiStrategy
         var validWildCards = aiPlayer.Hand
             .Where(c => c.IsWild && aiPlayer.CanPlayCard(c))
             .ToList();
-
-        // FIXED: Use Count property instead of method
+        
         if (validWildCards.Count > 0)
         {
             Card wildCard = validWildCards[0];

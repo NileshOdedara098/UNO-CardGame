@@ -1,6 +1,6 @@
 ﻿using UnityEngine;
-using System.Linq;
 using System.Collections;
+using System.Linq;
 using System;
 
 public class AiPlayer : PlayerBase
@@ -9,10 +9,9 @@ public class AiPlayer : PlayerBase
 
     public AiPlayer(string playerName) : base(playerName) { }
 
-    // AiPlayer.cs
     public override void TakeTurn()
     {
-        currentStrategy = GetBestStrategy(); // Store strategy
+        currentStrategy = GetBestStrategy();
         Action executeAction = () => currentStrategy.ExecuteTurn(this);
         GameManager.Instance.StartCoroutine(DelayedExecution(1.5f, executeAction));
     }
@@ -23,42 +22,61 @@ public class AiPlayer : PlayerBase
         action.Invoke();
     }
 
-    private IAiStrategy GetBestStrategy()
+    internal IAiStrategy GetBestStrategy()
     {
         Card topDiscard = GameManager.Instance.GetDeckManager().TopDiscardCard;
         if (topDiscard == null) return new DrawCardStrategy();
-        
+
         var playableCards = Hand.Where(c => CanPlayCard(c)).ToList();
         if (playableCards.Count == 0)
             return new DrawCardStrategy();
-        
+
         var nonWild = playableCards.Where(c => !c.IsWild).ToList();
         if (nonWild.Count > 0)
             return new ColorMatchStrategy();
 
         return new WildCardStrategy();
     }
-    
+
     public string ChooseMostCommonColor()
     {
+        // Include wild cards in the count but with reduced weight
         var colorCounts = Hand
-            .Where(c => !c.IsWild)
-            .GroupBy(c => c.Color)
-            .OrderByDescending(g => g.Count());
+            .GroupBy(c => c.IsWild ? "Wild" : c.Color)
+            .Select(g => new {
+                Color = g.Key,
+                Count = g.Key == "Wild" ? g.Count() / 2 : g.Count()  // Reduce wild card weight
+            })
+            .OrderByDescending(x => x.Count)
+            .ToList();
 
-        return colorCounts.FirstOrDefault()?.Key ?? "Red"; // Default color if no colored cards
+        // Prefer non-wild colors if possible
+        var nonWild = colorCounts.FirstOrDefault(x => x.Color != "Wild");
+        return nonWild?.Color ?? "Red";
     }
 
     public void PlayCard(Card card)
     {
+        // Add validation to ensure card is playable
+        if (!CanPlayCard(card))
+        {
+            Debug.LogWarning($"{Name} tried to play invalid card: {card.Color} {card.Number}");
+            DrawCard();
+            return;
+        }
+
         if (base.PlayCard(card))
         {
+            // Only set color for wild cards
             if (card.IsWild)
             {
-                string newColor = ChooseMostCommonColor();
-                GameManager.Instance.SetWildColor(newColor);
+                string chosenColor = ChooseMostCommonColor();
+                GameManager.Instance.ProcessPlayedCard(this, card, chosenColor);
             }
-            GameManager.Instance.ProcessPlayedCard(this, card);
+            else
+            {
+                GameManager.Instance.ProcessPlayedCard(this, card);
+            }
         }
     }
 
@@ -68,7 +86,9 @@ public class AiPlayer : PlayerBase
         if (drawnCard != null)
         {
             AddCard(drawnCard);
-            GameManager.Instance.ProcessAiDrawCard(this);
+            // Directly update UI instead of going through GameManager
+            GameManager.Instance.GetUIManager().DisplayDialogue($"{Name} drew a card");
+            GameManager.Instance.GetUIManager().UpdatePlayerCardCount(this);
         }
     }
 }

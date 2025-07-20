@@ -54,6 +54,60 @@ public class UIManager : MonoBehaviour
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
 
+    [Header("New UI Elements")]
+    [SerializeField] private Button endTurnButton;
+    [SerializeField] private Button unoButton;
+    [SerializeField] private Image directionIndicator;
+    [SerializeField] private Sprite normalDirectionSprite;
+    [SerializeField] private Sprite reverseDirectionSprite;
+    [SerializeField] internal GameObject cardPrefab;
+
+    private class CardPool
+    {
+        private Queue<GameObject> pool = new Queue<GameObject>();
+        private GameObject prefab;
+
+        public CardPool(GameObject cardPrefab, int initialSize)
+        {
+            prefab = cardPrefab;
+            for (int i = 0; i < initialSize; i++)
+            {
+                GameObject card = Instantiate(prefab);
+                card.SetActive(false);
+                pool.Enqueue(card);
+            }
+        }
+
+        public GameObject GetCard(Transform parent)
+        {
+            if (pool.Count == 0)
+                ExpandPool(5);
+
+            GameObject card = pool.Dequeue();
+            card.transform.SetParent(parent);
+            card.SetActive(true);
+            return card;
+        }
+
+        public void ReturnCard(GameObject card)
+        {
+            card.SetActive(false);
+            card.transform.SetParent(null);
+            pool.Enqueue(card);
+        }
+
+        private void ExpandPool(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                GameObject card = Instantiate(prefab);
+                card.SetActive(false);
+                pool.Enqueue(card);
+            }
+        }
+    }
+    private CardPool cardPool;
+
     #endregion
 
     #region Unity Default Methods
@@ -61,6 +115,7 @@ public class UIManager : MonoBehaviour
     void Start()
     {
         InitializeMenuCards();
+        cardPool = new CardPool(cardPrefab, 20);
     }
 
     void Update()
@@ -208,7 +263,85 @@ public class UIManager : MonoBehaviour
         pausePanel.enabled = false;
         gameOverPanel.enabled = false;
         currentDiscardCardView = null;
+        // Setup new UI elements
+        endTurnButton.onClick.AddListener(OnEndTurnClicked);
+        unoButton.onClick.AddListener(OnUnoClicked);
+        endTurnButton.gameObject.SetActive(false);
+        unoButton.gameObject.SetActive(false);
+        directionIndicator.gameObject.SetActive(false);
         Debug.Log("UIManager Initialized.");
+    }
+
+    public void ShowDirectionIndicator(bool reversed)
+    {
+        directionIndicator.sprite = reversed ? reverseDirectionSprite : normalDirectionSprite;
+        directionIndicator.gameObject.SetActive(true);
+        StartCoroutine(HideDirectionIndicatorAfterDelay(2f));
+    }
+
+    private IEnumerator HideDirectionIndicatorAfterDelay(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        directionIndicator.gameObject.SetActive(false);
+    }
+
+    public void HighlightStackableCards(CardType_UNO penaltyType)
+    {
+        if (playerHandContentHolder == null) return;
+
+        for (int i = 0; i < playerHandContentHolder.transform.childCount; i++)
+        {
+            Transform child = playerHandContentHolder.transform.GetChild(i);
+            Card_UI cardUI = child.GetComponent<Card_UI>();
+            if (cardUI != null)
+            {
+                Card card = cardUI.CardData;
+                if (card != null && card.Type == penaltyType)
+                {
+                    // Highlight stackable cards
+                    cardUI.GetComponent<Image>().color = Color.yellow;
+                    cardUI.CardButtonRef.onClick.RemoveAllListeners();
+                    cardUI.CardButtonRef.onClick.AddListener(() =>
+                        OnHumanPlayerCardClicked(card)
+                    );
+                    cardUI.CoverImageRef.enabled = false;
+                }
+                else
+                {
+                    cardUI.GetComponent<Image>().color = Color.white;
+                    cardUI.CoverImageRef.enabled = true;
+                }
+            }
+        }
+    }
+
+    public void EnableEndTurnButton(bool enable)
+    {
+        endTurnButton.gameObject.SetActive(enable);
+    }
+
+    public void SetUnoButtonActive(bool active)
+    {
+        unoButton.gameObject.SetActive(active);
+    }
+
+
+    public void HighlightCard(Card card)
+    {
+        // Implementation depends on your UI
+    }
+
+    private void OnEndTurnClicked()
+    {
+        SetHumanPlayerMadeMove(true);
+        endTurnButton.gameObject.SetActive(false);
+    }
+
+    private void OnUnoClicked()
+    {
+        var player = GameManager.Instance.GetTurnManager().GetCurrentPlayer();
+        GameManager.Instance.NotifyUnoCalled(player);
+        unoButton.gameObject.SetActive(false);
     }
 
     public void DisplayDialogue(string message)
@@ -229,7 +362,7 @@ public class UIManager : MonoBehaviour
             }
         }
     }
-    
+
     public void UpdatePlayerCardCount(IPlayer player)
     {
         var profile = PlayerProfiles.Find(p => p.PlayerNamesTexts.text.Equals(player.Name));
@@ -245,37 +378,37 @@ public class UIManager : MonoBehaviour
 
     public void UpdatePlayerHandDisplay(IPlayer player, CardType_UNO? penaltyType = null)
     {
-        // Clear existing cards from hand display
+        // Clear existing cards using pool
         for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
         {
-            Destroy(playerHandContentHolder.transform.GetChild(i).gameObject);
+            GameObject cardObj = playerHandContentHolder.transform.GetChild(i).gameObject;
+            cardPool.ReturnCard(cardObj);
         }
 
+        // Add current hand cards
         for (int i = 0; i < player.Hand.Count; i++)
         {
             Card card = player.Hand[i];
-            GameObject cardView = GameManager.Instance.GetDeckManager().CreateCardView(card, playerHandContentHolder.transform);
-            if (cardView != null)
+            GameObject cardView = cardPool.GetCard(playerHandContentHolder.transform);
+            Card_UI cardUI = cardView.GetComponent<Card_UI>();
+            if (cardUI != null)
             {
-                Card_UI card_UI = cardView.GetComponent<Card_UI>();
-                if (card_UI != null)
+                cardUI.CardData = card;                
+                GameManager.Instance.GetDeckManager().ConfigureCardView(cardView, card);
+
+                // Check if card is stackable
+                bool isStackable = penaltyType.HasValue && card.Type == penaltyType.Value;
+                bool isPlayable = player.CanPlayCard(card) || isStackable;
+
+                cardUI.CoverImageRef.enabled = !isPlayable;
+
+                if (isPlayable)
                 {
-                    // Check if card is stackable in current penalty context
-                    bool isStackable = penaltyType.HasValue && card.Type == penaltyType.Value;
-
-                    // Card is playable if it meets standard rules OR is stackable
-                    bool isPlayable = player.CanPlayCard(card) || isStackable;
-
-                    card_UI.CoverImageRef.enabled = !isPlayable;
-
-                    if (isPlayable)
-                    {
-                        card_UI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
-                    }
-                    else
-                    {
-                        card_UI.CardButtonRef.onClick.RemoveAllListeners();
-                    }
+                    cardUI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
+                }
+                else
+                {
+                    cardUI.CardButtonRef.onClick.RemoveAllListeners();
                 }
             }
         }
@@ -336,12 +469,20 @@ public class UIManager : MonoBehaviour
     {
         wildColorChooserPanel.SetActive(false);
         if (pendingWildCard != null)
-        {            
-            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
-            currentPlayer.PlaySelectedCard(pendingWildCard);
-            GameManager.Instance.SetWildColor(chosenColor);
+        {
+            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;            
+            GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
+            SetHumanPlayerMadeMove(true);
             pendingWildCard = null;
+
+            // Update UI
+            UpdatePlayerHandDisplay(currentPlayer);
         }
+    }
+
+    public void SetPendingWildCard(Card card)
+    {
+        pendingWildCard = card;
     }
 
     public void ShowPauseMenu(bool show)
@@ -357,8 +498,10 @@ public class UIManager : MonoBehaviour
 
     public void OnHumanPlayerCardClicked(Card card)
     {
+        // Get card reference from component instead of parameter
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null) return;
+
         if (card.IsWild)
         {
             pendingWildCard = card;

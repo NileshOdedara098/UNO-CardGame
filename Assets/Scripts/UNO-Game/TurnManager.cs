@@ -49,7 +49,8 @@ public class TurnManager : MonoBehaviour
     public void ReverseDirection()
     {
         reverseDirection = !reverseDirection;
-        Debug.Log($"Turn direction reversed. Current direction: {(reverseDirection ? "Reverse" : "Normal")}");
+        // Visual feedback
+        GameManager.Instance.GetUIManager().ShowDirectionIndicator(reverseDirection);
     }
 
     public IPlayer GetCurrentPlayer()

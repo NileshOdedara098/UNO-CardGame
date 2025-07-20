@@ -5,8 +5,7 @@ using System.IO;
 
 public class UNOCardDataGenerator : EditorWindow
 {
-    private DefaultAsset targetFolder;
-    private GameObject cardPrefab;
+    private DefaultAsset targetFolder;    
     private CardDatabase cardDatabase;
 
     // Changed from Texture2D to Sprite
@@ -35,9 +34,7 @@ public class UNOCardDataGenerator : EditorWindow
         if (targetFolder != null && !AssetDatabase.IsValidFolder(AssetDatabase.GetAssetPath(targetFolder)))
         {
             EditorGUILayout.HelpBox("Selected object is not a valid folder.", MessageType.Error);
-        }
-
-        cardPrefab = (GameObject)EditorGUILayout.ObjectField("Card Prefab", cardPrefab, typeof(GameObject), false);
+        }        
         cardDatabase = (CardDatabase)EditorGUILayout.ObjectField("Card Database (Optional)", cardDatabase, typeof(CardDatabase), false);
 
         EditorGUILayout.Space();
@@ -164,8 +161,7 @@ public class UNOCardDataGenerator : EditorWindow
     {
         CardData_UNO card = ScriptableObject.CreateInstance<CardData_UNO>();
         card.number = number;
-        card.color = color;
-        card.prefab = cardPrefab;
+        card.color = color;        
         card.sprite = sprite;
 
         // Set color tint based on card color

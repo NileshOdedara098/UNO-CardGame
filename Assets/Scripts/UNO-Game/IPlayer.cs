@@ -14,15 +14,11 @@ public interface IPlayer
 
     public bool CanPlayCard(Card card)
     {
-        Card topCard = GameManager.Instance.GetDeckManager().TopDiscardCard;
-        string currentColor = GameManager.Instance.CurrentColor;        
+        Card topCard = GameManager.Instance?.GetDeckManager()?.TopDiscardCard;
+        string currentColor = GameManager.Instance.CurrentColor;
+
         if (card.Type == CardType_UNO.Wild_DrawFour)
-        {
-            return Hand.All(c =>
-                c.IsWild ||
-                (c.Color != currentColor && c.Color != topCard?.Color)
-            );
-        }
+            return RuleEngine.IsValidWildDrawFour(this, topCard, currentColor);
 
         return card.IsPlayable();
     }
@@ -31,6 +27,9 @@ public interface IPlayer
     {
         return Hand.Any(c => c.Type == penaltyType && CanPlayCard(c));
     }
+
+    // Add this method declaration
+    List<Card> GetPlayableCards();
 }
 
 public abstract class PlayerBase : IPlayer
@@ -57,15 +56,11 @@ public abstract class PlayerBase : IPlayer
 
     public bool CanPlayCard(Card card)
     {
-        if (card.Type == CardType_UNO.Wild_DrawFour)
-        {
-            // Wild Draw Four validation
-            bool hasColorMatch = Hand.Any(c =>
-                !c.IsWild &&
-                c.Color == GameManager.Instance.CurrentColor);
+        Card topCard = GameManager.Instance?.GetDeckManager()?.TopDiscardCard;
+        string currentColor = GameManager.Instance.CurrentColor;
 
-            if (hasColorMatch) return false;
-        }
+        if (card.Type == CardType_UNO.Wild_DrawFour)
+            return RuleEngine.IsValidWildDrawFour(this, topCard, currentColor);
 
         return card.IsPlayable();
     }
