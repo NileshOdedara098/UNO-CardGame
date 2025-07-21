@@ -130,11 +130,9 @@ public class Card
 
     public bool IsPlayable()
     {
-        Card topCard = GameManager.Instance?.GetDeckManager()?.TopDiscardCard;
-        if (topCard == null) return false;
-
-        string currentColor = GameManager.Instance.CurrentColor;
-        return RuleEngine.CanPlay(this, topCard, currentColor);
+        Card topCard = GameManager.Instance?.GetDeckManager().TopDiscardCard;
+        if (topCard == null) return false;        
+        return RuleEngine.CanPlay(this, topCard, GameManager.Instance.CurrentColor);
     }
 }
 

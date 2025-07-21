@@ -20,7 +20,7 @@ public class DeckManager : MonoBehaviour
     public void InitializeDeck()
     {
         deck = GameManager.Instance.CardDB.CreateFullDeck();
-        ShuffleDeck();
+        Shuffle(deck);
         Debug.Log($"Deck initialized with {deck.Count} cards.");
     }
 
@@ -49,21 +49,19 @@ public class DeckManager : MonoBehaviour
         Debug.Log($"Discarded {card.Color} {card.Number}. Discard pile size: {discardPile.Count}");
     }
 
-    private void ShuffleDeck()
+    public static void Shuffle<T>(List<T> list)
     {
-        // Fisher-Yates shuffle implementation
-        int n = deck.Count;
+        int n = list.Count;
         while (n > 1)
         {
             n--;
             int k = Random.Range(0, n + 1);
-            Card value = deck[k];
-            deck[k] = deck[n];
-            deck[n] = value;
+            T value = list[k];
+            list[k] = list[n];
+            list[n] = value;
         }
-        Debug.Log("Deck shuffled.");
     }
-
+    
     private void ResetDeckFromDiscard()
     {
         var topCard = discardPile.Last();
@@ -71,7 +69,7 @@ public class DeckManager : MonoBehaviour
         deck.AddRange(toReshuffle);
         discardPile.Clear();
         discardPile.Add(topCard);
-        ShuffleDeck();
+        Shuffle(deck);
     }
 
     #endregion

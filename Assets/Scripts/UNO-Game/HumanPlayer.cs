@@ -12,16 +12,21 @@ public class HumanPlayer : PlayerBase
 
     public void PlaySelectedCard(Card cardToPlay)
     {
-        if (PlayCard(cardToPlay))  // This removes card from hand
+        if (!CanPlayCard(cardToPlay))
+        {
+            Debug.LogWarning("Invalid card played by human");
+            return;
+        }
+
+        if (PlayCard(cardToPlay))
         {
             if (cardToPlay.IsWild)
-            {                
+            {
                 GameManager.Instance.GetUIManager().SetPendingWildCard(cardToPlay);
                 GameManager.Instance.GetUIManager().ShowWildColorChooser();
             }
             else
             {
-                // Non-wild cards process immediately
                 GameManager.Instance.ProcessPlayedCard(this, cardToPlay);
             }
         }

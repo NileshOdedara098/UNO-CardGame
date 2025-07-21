@@ -60,23 +60,5 @@ public class TurnManager : MonoBehaviour
             return players[currentPlayerIndex];
         }
         return null;
-    }
-
-    public IPlayer GetNextPlayer()
-    {
-        if (players == null || players.Count == 0) return null;
-
-        int nextIndex;
-        if (reverseDirection)
-        {
-            nextIndex = currentPlayerIndex - 1;
-            if (nextIndex < 0) nextIndex = players.Count - 1;
-        }
-        else
-        {
-            nextIndex = currentPlayerIndex + 1;
-            if (nextIndex >= players.Count) nextIndex = 0;
-        }
-        return players[nextIndex];
-    }
+    }      
 }

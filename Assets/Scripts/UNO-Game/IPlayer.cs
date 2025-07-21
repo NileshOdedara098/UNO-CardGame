@@ -12,23 +12,10 @@ public interface IPlayer
     bool SkipStatus { get; set; }
     List<Card> Hand { get; }
 
-    public bool CanPlayCard(Card card)
-    {
-        Card topCard = GameManager.Instance?.GetDeckManager()?.TopDiscardCard;
-        string currentColor = GameManager.Instance.CurrentColor;
+    bool CanPlayCard(Card card);
 
-        if (card.Type == CardType_UNO.Wild_DrawFour)
-            return RuleEngine.IsValidWildDrawFour(this, topCard, currentColor);
+    bool HasStackableCard(CardType_UNO penaltyType);
 
-        return card.IsPlayable();
-    }
-
-    public bool HasStackableCard(CardType_UNO penaltyType)
-    {
-        return Hand.Any(c => c.Type == penaltyType && CanPlayCard(c));
-    }
-
-    // Add this method declaration
     List<Card> GetPlayableCards();
 }
 
@@ -50,34 +37,37 @@ public abstract class PlayerBase : IPlayer
 
     public void AddCard(Card card)
     {
-        hand.Add(card);        
+        hand.Add(card);
         GameManager.Instance.GetUIManager().UpdatePlayerCardCount(this);
-    }   
-
-    public bool CanPlayCard(Card card)
-    {
-        Card topCard = GameManager.Instance?.GetDeckManager()?.TopDiscardCard;
-        string currentColor = GameManager.Instance.CurrentColor;
-
-        if (card.Type == CardType_UNO.Wild_DrawFour)
-            return RuleEngine.IsValidWildDrawFour(this, topCard, currentColor);
-
-        return card.IsPlayable();
     }
 
     public List<Card> GetPlayableCards()
     {
         return Hand.Where(c => c.IsPlayable()).ToList();
-    }    
+    }
 
     public bool PlayCard(Card card)
     {
         if (hand.Remove(card))
-        {            
+        {
             GameManager.Instance.GetUIManager().UpdatePlayerCardCount(this);
             return true;
         }
         Debug.LogError($"{Name} tried to play card not in hand: {card.Color} {card.Number}");
         return false;
+    }
+
+    public bool HasStackableCard(CardType_UNO penaltyType)
+    {
+        return Hand.Any(c => c.Type == penaltyType && CanPlayCard(c));
+    }
+
+    public bool CanPlayCard(Card card)
+    {
+        if (card.Type == CardType_UNO.Wild_DrawFour)
+        {
+            return RuleEngine.IsValidWildDrawFour(this, GameManager.Instance?.GetDeckManager().TopDiscardCard, GameManager.Instance.CurrentColor);
+        }
+        return card.IsPlayable();
     }
 }

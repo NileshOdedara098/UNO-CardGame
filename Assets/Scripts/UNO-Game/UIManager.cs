@@ -62,6 +62,7 @@ public class UIManager : MonoBehaviour
     [SerializeField] private Sprite reverseDirectionSprite;
     [SerializeField] internal GameObject cardPrefab;
 
+    [Serializable]
     private class CardPool
     {
         private Queue<GameObject> pool = new Queue<GameObject>();
@@ -114,8 +115,8 @@ public class UIManager : MonoBehaviour
 
     void Start()
     {
-        InitializeMenuCards();
         cardPool = new CardPool(cardPrefab, 20);
+        InitializeMenuCards();
     }
 
     void Update()
@@ -134,61 +135,48 @@ public class UIManager : MonoBehaviour
 
     private void InitializeMenuCards()
     {
-        // Clear existing cards
+        // Return existing cards to pool
         foreach (RectTransform cardObj in scrollingCards)
         {
-            Destroy(cardObj.gameObject);
+            if (cardObj != null) cardPool.ReturnCard(cardObj.gameObject);
         }
         scrollingCards.Clear();
 
-        // Create and measure a sample card
+        // Use DeckManager to create and shuffle cards
         List<Card> tempCards = GameManager.Instance.CardDB.CreateFullDeck();
-        Shuffle(tempCards);
+        DeckManager.Shuffle(tempCards); // Use static shuffle method
 
         if (tempCards.Count == 0) return;
 
-        // Create first card to measure width
-        RectTransform sampleCard = GameManager.Instance.GetDeckManager().CreateCardView(
-            tempCards[0],
-            canvasTransform
-        ).GetComponent<RectTransform>();
+        // Create sample card using pool
+        GameObject sampleCardObj = cardPool.GetCard(canvasTransform);
+        DeckManager deckManager = GameManager.Instance.GetDeckManager();
+        deckManager.ConfigureCardView(sampleCardObj, tempCards[0]);
 
+        // Measure card width
+        RectTransform sampleCard = sampleCardObj.GetComponent<RectTransform>();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(sampleCard);
         cardWidth = sampleCard.rect.width;
-        Destroy(sampleCard.gameObject);
+        cardPool.ReturnCard(sampleCardObj); // Return immediately after measurement
 
-        // Calculate starting position (left edge + half card width)
+        // Calculate positions
         scrollStartX = -canvasTransform.rect.width / 2 + cardWidth / 2;
 
-        // Create visible cards
+        // Create visible cards using pool
         for (int i = 0; i < Mathf.Min(minAmountOfCard, tempCards.Count); i++)
         {
-            RectTransform cardView = GameManager.Instance.GetDeckManager().CreateCardView(
-                tempCards[i],
-                canvasTransform
-            ).GetComponent<RectTransform>();
+            GameObject cardView = cardPool.GetCard(canvasTransform);
+            deckManager.ConfigureCardView(cardView, tempCards[i]);
+            RectTransform cardRect = cardView.GetComponent<RectTransform>();
 
-            if (cardView != null)
+            if (cardRect != null)
             {
-                // Position card based on canvas width
-                cardView.anchoredPosition = new Vector2(
+                cardRect.anchoredPosition = new Vector2(
                     scrollStartX + (i * xOffset),
                     0f
                 );
-                scrollingCards.Add(cardView);
+                scrollingCards.Add(cardRect);
             }
-        }
-    }
-
-    private void Shuffle<T>(List<T> list)
-    {
-        int n = list.Count;
-        while (n > 1)
-        {
-            n--;
-            int k = UnityEngine.Random.Range(0, n + 1);
-            T value = list[k];
-            list[k] = list[n];
-            list[n] = value;
         }
     }
 
@@ -215,12 +203,20 @@ public class UIManager : MonoBehaviour
     {
         MainMenuUIRef.enabled = false;
         AISelectionUIRef.enabled = true;
+
+        // Return existing cards to pool
+        foreach (RectTransform cardObj in scrollingCards)
+        {
+            if (cardObj != null) cardPool.ReturnCard(cardObj.gameObject);
+        }
+        scrollingCards.Clear();
     }
 
     public void OpenMainMenuUI()
     {
         AISelectionUIRef.enabled = false;
         MainMenuUIRef.enabled = true;
+        InitializeMenuCards(); // Reinitialize when returning to menu
     }
 
     public void StartGameButton()
@@ -325,12 +321,6 @@ public class UIManager : MonoBehaviour
         unoButton.gameObject.SetActive(active);
     }
 
-
-    public void HighlightCard(Card card)
-    {
-        // Implementation depends on your UI
-    }
-
     private void OnEndTurnClicked()
     {
         SetHumanPlayerMadeMove(true);
@@ -378,6 +368,10 @@ public class UIManager : MonoBehaviour
 
     public void UpdatePlayerHandDisplay(IPlayer player, CardType_UNO? penaltyType = null)
     {
+        var playerScript = player as HumanPlayer;
+        if (playerScript == null)
+            return;
+
         // Clear existing cards using pool
         for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
         {
@@ -386,22 +380,20 @@ public class UIManager : MonoBehaviour
         }
 
         // Add current hand cards
-        for (int i = 0; i < player.Hand.Count; i++)
+        for (int i = 0; i < playerScript.Hand.Count; i++)
         {
-            Card card = player.Hand[i];
+            Card card = playerScript.Hand[i];
             GameObject cardView = cardPool.GetCard(playerHandContentHolder.transform);
             Card_UI cardUI = cardView.GetComponent<Card_UI>();
             if (cardUI != null)
             {
-                cardUI.CardData = card;                
+                cardUI.CardData = card;
                 GameManager.Instance.GetDeckManager().ConfigureCardView(cardView, card);
 
                 // Check if card is stackable
                 bool isStackable = penaltyType.HasValue && card.Type == penaltyType.Value;
-                bool isPlayable = player.CanPlayCard(card) || isStackable;
-
+                bool isPlayable = playerScript.CanPlayCard(card) || isStackable;
                 cardUI.CoverImageRef.enabled = !isPlayable;
-
                 if (isPlayable)
                 {
                     cardUI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
@@ -470,7 +462,7 @@ public class UIManager : MonoBehaviour
         wildColorChooserPanel.SetActive(false);
         if (pendingWildCard != null)
         {
-            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;            
+            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
             GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
             SetHumanPlayerMadeMove(true);
             pendingWildCard = null;

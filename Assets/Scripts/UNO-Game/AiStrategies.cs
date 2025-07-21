@@ -46,6 +46,23 @@ public class WildCardStrategy : IAiStrategy
     }
 }
 
+public class StackPenaltyStrategy : IAiStrategy
+{
+    public void ExecuteTurn(AiPlayer aiPlayer)
+    {
+        var type = GameManager.Instance.pendingPenaltyType;
+        var stackCard = aiPlayer.Hand.FirstOrDefault(c => c.Type == type);
+        if (stackCard != null)
+        {
+            aiPlayer.PlayCard(stackCard);
+        }
+        else
+        {
+            aiPlayer.DrawCard();
+        }
+    }
+}
+
 public class DrawCardStrategy : IAiStrategy
 {
     public void ExecuteTurn(AiPlayer aiPlayer)
