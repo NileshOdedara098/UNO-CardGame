@@ -207,8 +207,7 @@ public class GameManager : MonoBehaviour
         if (currentPlayer.CardsLeft == 0)
         {
             Debug.Log($"{currentPlayer.Name} has won the game!");
-            uiManager.DisplayGameOver(currentPlayer.Name);
-            currentState = GameState.GameOver;
+            HandlePlayerVictory(currentPlayer);
             yield break;
         }
 
@@ -237,8 +236,6 @@ public class GameManager : MonoBehaviour
                 uiManager.HighlightStackableCards(pendingPenaltyType);
                 uiManager.DisplayDialogue($"Play a {pendingPenaltyType} to stack!");
                 yield return new WaitUntil(() => uiManager.humanPlayerMadeMove);
-                // Get the played card from human action, then:
-                // ApplyCardEffect(human, playedCard); // This should be done in your input handler
                 currentState = GameState.CardEffect;
                 yield break;
             }
@@ -293,6 +290,19 @@ public class GameManager : MonoBehaviour
                 uiManager.SetUnoButtonActive(true);
             }
         }
+
+        // --- Victory Detection ---
+        if (player.CardsLeft == 0)
+        {
+            HandlePlayerVictory(player);
+            return; // Stop further game logic
+        }
+    }
+
+    private void HandlePlayerVictory(IPlayer winner)
+    {
+        uiManager.DisplayGameOver(currentPlayer.Name);
+        currentState = GameState.GameOver;
     }
 
     private void ApplyCardEffect(IPlayer player, Card card)
