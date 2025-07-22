@@ -450,11 +450,10 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    public void ShowWildColorChooser()
+    public void ShowWildColorChooser(Card card)
     {
         DisablePlayerHand(); // Disable hand    
-
-        // Enable color buttons
+        pendingWildCard = card;        
         wildColorChooserPanel.SetActive(true);
     }
 
@@ -463,15 +462,11 @@ public class UIManager : MonoBehaviour
         wildColorChooserPanel.SetActive(false);
         if (pendingWildCard != null)
         {
-            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
+            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;            
+            currentPlayer.PlayCard(pendingWildCard);
             GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
             pendingWildCard = null;
         }
-    }
-
-    public void SetPendingWildCard(Card card)
-    {
-        pendingWildCard = card;
     }
 
     public void ShowPauseMenu(bool show)
@@ -490,16 +485,7 @@ public class UIManager : MonoBehaviour
         // Get card reference from component instead of parameter
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null) return;
-
-        if (card.IsWild)
-        {
-            pendingWildCard = card;
-            ShowWildColorChooser();
-        }
-        else
-        {
-            currentPlayer.PlaySelectedCard(card);
-        }
+        currentPlayer.PlaySelectedCard(card);
     }
 
     public void OnDrawCardButtonClicked()

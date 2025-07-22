@@ -240,6 +240,10 @@ public class GameManager : MonoBehaviour
                 yield break;
             }
         }
+        else
+        {
+            penaltyPlayer = turnManager.GetNextPlayer();
+        }
 
         // If no stack, apply penalty and advance turn
         uiManager.DisplayDialogue($"{penaltyPlayer.Name} draws {pendingDrawCount} cards!");
@@ -283,7 +287,7 @@ public class GameManager : MonoBehaviour
 
         if (player is HumanPlayer)
             uiManager.UpdatePlayerHandDisplay(currentPlayer);
-        
+
         // Check for UNO call opportunity
         if (player.CardsLeft == 1)
         {
@@ -385,15 +389,6 @@ public class GameManager : MonoBehaviour
     {
         turnManager.ReverseDirection();
         uiManager.ShowDirectionIndicator(turnManager.IsReverseDirection);
-    }
-
-    public void DrawCardsToPlayer(IPlayer player, int count)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            Card drawn = deckManager.DrawCard();
-            if (drawn != null) player.AddCard(drawn);
-        }
     }
 
     public void SetWildColor(string color)

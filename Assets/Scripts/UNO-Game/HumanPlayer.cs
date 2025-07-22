@@ -17,20 +17,19 @@ public class HumanPlayer : PlayerBase
             Debug.LogWarning("Invalid card played by human");
             return;
         }
-
-        if (PlayCard(cardToPlay))
+        if (cardToPlay.IsWild)
         {
-            if (cardToPlay.IsWild)
-            {
-                GameManager.Instance.GetUIManager().SetPendingWildCard(cardToPlay);
-                GameManager.Instance.GetUIManager().ShowWildColorChooser();
-            }
-            else
+            GameManager.Instance.GetUIManager().ShowWildColorChooser(cardToPlay);
+        }
+        else
+        {
+            if (PlayCard(cardToPlay))
             {
                 GameManager.Instance.ProcessPlayedCard(this, cardToPlay, cardToPlay.Color);
-            }            
-            GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
+            }
         }
+        GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(this);
+        GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
     }
 
     public void DrawCardAction()
@@ -41,8 +40,6 @@ public class HumanPlayer : PlayerBase
             AddCard(drawnCard);
             GameManager.Instance.GetUIManager().DisplayDialogue($"{Name} drew a card");
             GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(this);
-
-            // Remove auto-play logic completely
             GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
         }
     }
