@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Drawing;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -458,7 +459,7 @@ public class UIManager : MonoBehaviour
     }
 
     public void OnWildColorChosen(string chosenColor)
-    {
+    {                
         wildColorChooserPanel.SetActive(false);
         if (pendingWildCard != null)
         {
@@ -466,9 +467,8 @@ public class UIManager : MonoBehaviour
             GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
             SetHumanPlayerMadeMove(true);
             pendingWildCard = null;
-
-            // Update UI
             UpdatePlayerHandDisplay(currentPlayer);
+            UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
         }
     }
 

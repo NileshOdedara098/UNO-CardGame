@@ -47,7 +47,8 @@ public class AiPlayer : PlayerBase
     {
         var colorCounts = Hand
             .GroupBy(c => c.IsWild ? "Wild" : c.Color)
-            .Select(g => new {
+            .Select(g => new
+            {
                 Color = g.Key,
                 Count = g.Key == "Wild" ? g.Count() / 2 : g.Count()
             })
@@ -84,7 +85,7 @@ public class AiPlayer : PlayerBase
             }
             else
             {
-                GameManager.Instance.ProcessPlayedCard(this, card);
+                GameManager.Instance.ProcessPlayedCard(this, card, card.Color);
             }
         }
     }

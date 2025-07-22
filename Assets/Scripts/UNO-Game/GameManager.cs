@@ -275,17 +275,9 @@ public class GameManager : MonoBehaviour
         currentState = GameState.PlayerTurn;
     }
 
-    public void ProcessPlayedCard(IPlayer player, Card card, string chosenColor = null)
+    public void ProcessPlayedCard(IPlayer player, Card card, string chosenColor)
     {
-        if (card.IsWild)
-        {
-            CurrentColor = chosenColor;
-        }
-        else
-        {
-            CurrentColor = card.Color;
-        }
-
+        CurrentColor = chosenColor;
         string cardType = card.Type == CardType_UNO.Number ? $"{card.Color} {card.Number}" : $"{card.Color} {card.Type}";
         uiManager.DisplayDialogue($"{player.Name} played {cardType}");
         deckManager.DiscardCard(card);
@@ -318,6 +310,7 @@ public class GameManager : MonoBehaviour
                 break;
 
             case CardType_UNO.DrawTwo:
+                // Only allow stacking DrawTwo on DrawTwo
                 if (pendingPenaltyType == CardType_UNO.DrawTwo)
                 {
                     pendingDrawCount += 2;
@@ -335,6 +328,7 @@ public class GameManager : MonoBehaviour
                 break;
 
             case CardType_UNO.Wild_DrawFour:
+                // Only allow stacking Wild_DrawFour on Wild_DrawFour
                 if (pendingPenaltyType == CardType_UNO.Wild_DrawFour)
                 {
                     pendingDrawCount += 4;

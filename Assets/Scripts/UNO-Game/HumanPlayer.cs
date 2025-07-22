@@ -27,7 +27,7 @@ public class HumanPlayer : PlayerBase
             }
             else
             {
-                GameManager.Instance.ProcessPlayedCard(this, cardToPlay);
+                GameManager.Instance.ProcessPlayedCard(this, cardToPlay, cardToPlay.Color);
             }
         }
     }
