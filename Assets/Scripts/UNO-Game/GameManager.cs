@@ -167,8 +167,7 @@ public class GameManager : MonoBehaviour
         {
             uiManager.SetHumanPlayerMadeMove(false);
             uiManager.UpdatePlayerHandDisplay(currentPlayer, pendingDrawCount > 0 ? pendingPenaltyType : null);
-            bool hasPlayableCards = currentPlayer.GetPlayableCards().Any();
-            uiManager.EnableEndTurnButton(!hasPlayableCards);
+            bool hasPlayableCards = currentPlayer.GetPlayableCards().Any();            
         }
         else
         {
@@ -194,7 +193,7 @@ public class GameManager : MonoBehaviour
         // Centralized UNO check after player's move
         CheckUno(currentPlayer);
 
-        if (currentPlayer.CardsLeft == 1 && currentPlayer is HumanPlayer)
+        if (currentPlayer.CardsLeft == 2 && currentPlayer is HumanPlayer)
         {
             uiManager.SetUnoButtonActive(true);
             unoCalled[currentPlayer] = false;
@@ -279,17 +278,7 @@ public class GameManager : MonoBehaviour
         ApplyCardEffect(player, card);
 
         if (player is HumanPlayer)
-            uiManager.UpdatePlayerHandDisplay(currentPlayer);
-
-        // Check for UNO call opportunity
-        if (player.CardsLeft == 1)
-        {
-            unoCalled[player] = false;
-            if (player is HumanPlayer)
-            {
-                uiManager.SetUnoButtonActive(true);
-            }
-        }
+            uiManager.UpdatePlayerHandDisplay(currentPlayer);        
 
         // --- Victory Detection ---
         if (player.CardsLeft == 0)
@@ -364,7 +353,7 @@ public class GameManager : MonoBehaviour
 
     private void CheckUno(IPlayer player)
     {
-        if (player.CardsLeft != 1) return;
+        if (player.CardsLeft != 2) return;
 
         if (!unoCalled.ContainsKey(player) || !unoCalled[player])
         {

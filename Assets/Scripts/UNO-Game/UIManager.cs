@@ -55,8 +55,7 @@ public class UIManager : MonoBehaviour
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
 
-    [Header("New UI Elements")]
-    [SerializeField] private Button endTurnButton;
+    [Header("New UI Elements")]    
     [SerializeField] private Button unoButton;
     [SerializeField] private Image directionIndicator;
     [SerializeField] private Sprite normalDirectionSprite;
@@ -260,56 +259,12 @@ public class UIManager : MonoBehaviour
         pausePanel.enabled = false;
         gameOverPanel.enabled = false;
         currentDiscardCardView = null;
-        // Setup new UI elements
-        endTurnButton.onClick.AddListener(OnEndTurnClicked);
-        unoButton.onClick.AddListener(OnUnoClicked);
-        endTurnButton.gameObject.SetActive(false);
+        // Setup new UI elements        
+        unoButton.onClick.AddListener(OnUnoClicked);        
         unoButton.gameObject.SetActive(false);
         directionIndicator.gameObject.SetActive(false);
         Debug.Log("UIManager Initialized.");
-    }
-
-    public void EnableEndTurnButton(bool enable)
-    {
-        endTurnButton.gameObject.SetActive(enable);
-    }
-
-    public void SetUnoButtonActive(bool active)
-    {
-        unoButton.gameObject.SetActive(active);
-    }
-
-    private void OnEndTurnClicked()
-    {
-        SetHumanPlayerMadeMove(true);
-        endTurnButton.gameObject.SetActive(false);
-    }
-
-    private void OnUnoClicked()
-    {
-        var player = GameManager.Instance.GetTurnManager().GetCurrentPlayer();
-        GameManager.Instance.NotifyUnoCalled(player);
-        unoButton.gameObject.SetActive(false);
-    }
-
-    public void DisplayDialogue(string message)
-    {
-        dialogueText.text = message;
-    }
-
-    public void DisablePlayerHand()
-    {
-        if (playerHandContentHolder == null) return;
-        for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
-        {
-            Card_UI card_UI = playerHandContentHolder.transform.GetChild(i).GetComponent<Card_UI>();
-            if (card_UI != null)
-            {
-                card_UI.CardButtonRef.onClick.RemoveAllListeners();
-                card_UI.CoverImageRef.enabled = true;
-            }
-        }
-    }
+    }               
 
     public void UpdatePlayerCardCount(IPlayer player)
     {
@@ -380,7 +335,7 @@ public class UIManager : MonoBehaviour
         // Optionally destroy the old one after some delay
         if (oldCard != null)
         {
-            Destroy(oldCard, 0.5f); // Wait for animation to finish
+            Destroy(oldCard, 1f); // Wait for animation to finish
         }
     }
 
@@ -439,6 +394,37 @@ public class UIManager : MonoBehaviour
     #endregion
 
     #region GUI Methods
+
+    public void DisablePlayerHand()
+    {
+        if (playerHandContentHolder == null) return;
+        for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
+        {
+            Card_UI card_UI = playerHandContentHolder.transform.GetChild(i).GetComponent<Card_UI>();
+            if (card_UI != null)
+            {
+                card_UI.CardButtonRef.onClick.RemoveAllListeners();
+                card_UI.CoverImageRef.enabled = true;
+            }
+        }
+    }
+
+    public void DisplayDialogue(string message)
+    {
+        dialogueText.text = message;
+    }
+
+    public void SetUnoButtonActive(bool active)
+    {
+        unoButton.gameObject.SetActive(active);
+    }
+
+    private void OnUnoClicked()
+    {
+        var player = GameManager.Instance.GetTurnManager().GetCurrentPlayer();
+        GameManager.Instance.NotifyUnoCalled(player);
+        unoButton.gameObject.SetActive(false);
+    }
 
     public void ShowPauseMenu(bool show)
     {

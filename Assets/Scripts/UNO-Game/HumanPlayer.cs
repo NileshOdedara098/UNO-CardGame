@@ -6,8 +6,7 @@ public class HumanPlayer : PlayerBase
 
     public override void TakeTurn()
     {
-        Debug.Log($"{Name}'s turn. Please select a card to play or draw.");
-        GameManager.Instance.GetUIManager().EnableEndTurnButton(true);
+        Debug.Log($"{Name}'s turn. Please select a card to play or draw.");        
     }
 
     public void PlaySelectedCard(Card cardToPlay)
