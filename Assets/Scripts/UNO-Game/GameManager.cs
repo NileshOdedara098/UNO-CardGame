@@ -91,7 +91,6 @@ public class GameManager : MonoBehaviour
         }
     }
 
-
     private IEnumerator SetupGame()
     {
         Debug.Log("GameFlowManager: Starting game setup.");
@@ -145,15 +144,13 @@ public class GameManager : MonoBehaviour
         }
 
         // Handle skip status
-        if (skipNextPlayer || currentPlayer.SkipStatus)
+        if (skipNextPlayer)
         {
             Debug.Log($"{currentPlayer.Name} is skipped this turn.");
-            currentPlayer.SkipStatus = false;
             skipNextPlayer = false;
             turnManager.NextTurn();
             yield return new WaitForSeconds(0.5f);
             currentState = GameState.PlayerTurn;
-            yield break;
         }
 
         uiManager.DisplayDialogue($"It's {currentPlayer.Name}'s turn!");
@@ -225,15 +222,13 @@ public class GameManager : MonoBehaviour
             if (penaltyPlayer is AiPlayer ai)
             {
                 Card stackCard = ai.Hand.First(c => c.Type == pendingPenaltyType);
-                ai.PlayCard(stackCard);
-                ApplyCardEffect(ai, stackCard);
-                // Immediately go to CardEffect state for further stacking
+                ai.PlayCard(stackCard);                          
                 currentState = GameState.CardEffect;
                 yield break;
             }
             else if (penaltyPlayer is HumanPlayer human)
             {
-                uiManager.HighlightStackableCards(pendingPenaltyType);
+                GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(penaltyPlayer, pendingPenaltyType);
                 uiManager.DisplayDialogue($"Play a {pendingPenaltyType} to stack!");
                 yield return new WaitUntil(() => uiManager.HasHumanPlayerMadeMove());
                 currentState = GameState.CardEffect;
@@ -251,14 +246,12 @@ public class GameManager : MonoBehaviour
         {
             var drawn = deckManager.DrawCard();
             if (drawn != null) penaltyPlayer.AddCard(drawn);
-            yield return new WaitForSeconds(0.2f);
         }
+        yield return new WaitForSeconds(0.2f);
 
         pendingDrawCount = 0;
         pendingPenaltyType = CardType_UNO.Number;
-
-        turnManager.NextTurn();
-        currentState = GameState.PlayerTurn;
+        currentState = GameState.CardEffect;
     }
 
     private IEnumerator ProcessCardEffects()
@@ -269,7 +262,7 @@ public class GameManager : MonoBehaviour
             currentState = GameState.PenaltyProcessing;
             yield break;
         }
-
+        
         // Handle skip, reverse, etc., then advance turn
         turnManager.NextTurn();
         yield return new WaitForSeconds(0.5f);

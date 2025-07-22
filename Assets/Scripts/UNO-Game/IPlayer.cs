@@ -7,9 +7,7 @@ public interface IPlayer
     string Name { get; }
     int CardsLeft { get; }
     void TakeTurn();
-    void AddCard(Card card);
-
-    bool SkipStatus { get; set; }
+    void AddCard(Card card);    
     List<Card> Hand { get; }
 
     bool CanPlayCard(Card card);
@@ -43,7 +41,7 @@ public abstract class PlayerBase : IPlayer
 
     public List<Card> GetPlayableCards()
     {
-        return Hand.Where(c => c.IsPlayable()).ToList();
+        return Hand.Where(c => RuleEngine.CanPlay(c, GameManager.Instance?.GetDeckManager().TopDiscardCard, GameManager.Instance.CurrentColor)).ToList();
     }
 
     public bool PlayCard(Card card)
@@ -68,6 +66,6 @@ public abstract class PlayerBase : IPlayer
         {
             return RuleEngine.IsValidWildDrawFour(this, GameManager.Instance?.GetDeckManager().TopDiscardCard, GameManager.Instance.CurrentColor);
         }
-        return card.IsPlayable();
+        return RuleEngine.CanPlay(card, GameManager.Instance?.GetDeckManager().TopDiscardCard, GameManager.Instance.CurrentColor);        
     }
 }

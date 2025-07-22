@@ -21,15 +21,12 @@ public class HumanPlayer : PlayerBase
         {
             GameManager.Instance.GetUIManager().ShowWildColorChooser(cardToPlay);
         }
-        else
+        else if (PlayCard(cardToPlay))
         {
-            if (PlayCard(cardToPlay))
-            {
-                GameManager.Instance.ProcessPlayedCard(this, cardToPlay, cardToPlay.Color);
-            }
+            GameManager.Instance.ProcessPlayedCard(this, cardToPlay, cardToPlay.Color);
+            GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(this);
+            GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
         }
-        GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(this);
-        GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
     }
 
     public void DrawCardAction()

@@ -49,7 +49,7 @@ public class UIManager : MonoBehaviour
     [Header("AI Player UI")]
     public List<PlayerProfiles> PlayerProfiles = new List<PlayerProfiles>();
 
-    private Card pendingWildCard;
+    [SerializeField] private Card pendingWildCard;
 
     private bool humanPlayerMadeMove = false;
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
@@ -269,49 +269,6 @@ public class UIManager : MonoBehaviour
         Debug.Log("UIManager Initialized.");
     }
 
-    public void ShowDirectionIndicator(bool reversed)
-    {
-        directionIndicator.sprite = reversed ? reverseDirectionSprite : normalDirectionSprite;
-        directionIndicator.gameObject.SetActive(true);
-        StartCoroutine(HideDirectionIndicatorAfterDelay(2f));
-    }
-
-    private IEnumerator HideDirectionIndicatorAfterDelay(float delay)
-    {
-        yield return new WaitForSeconds(delay);
-        directionIndicator.gameObject.SetActive(false);
-    }
-
-    public void HighlightStackableCards(CardType_UNO penaltyType)
-    {
-        if (playerHandContentHolder == null) return;
-
-        for (int i = 0; i < playerHandContentHolder.transform.childCount; i++)
-        {
-            Transform child = playerHandContentHolder.transform.GetChild(i);
-            Card_UI cardUI = child.GetComponent<Card_UI>();
-            if (cardUI != null)
-            {
-                Card card = cardUI.CardData;
-                if (card != null && card.Type == penaltyType)
-                {
-                    // Highlight stackable cards
-                    cardUI.GetComponent<Image>().color = Color.yellow;
-                    cardUI.CardButtonRef.onClick.RemoveAllListeners();
-                    cardUI.CardButtonRef.onClick.AddListener(() =>
-                        OnHumanPlayerCardClicked(card)
-                    );
-                    cardUI.CoverImageRef.enabled = false;
-                }
-                else
-                {
-                    cardUI.GetComponent<Image>().color = Color.white;
-                    cardUI.CoverImageRef.enabled = true;
-                }
-            }
-        }
-    }
-
     public void EnableEndTurnButton(bool enable)
     {
         endTurnButton.gameObject.SetActive(enable);
@@ -395,13 +352,10 @@ public class UIManager : MonoBehaviour
                 bool isStackable = penaltyType.HasValue && card.Type == penaltyType.Value;
                 bool isPlayable = playerScript.CanPlayCard(card) || isStackable;
                 cardUI.CoverImageRef.enabled = !isPlayable;
+                cardUI.CardButtonRef.onClick.RemoveAllListeners();
                 if (isPlayable)
                 {
-                    cardUI.CardButtonRef.onClick.AddListener(() => OnHumanPlayerCardClicked(card));
-                }
-                else
-                {
-                    cardUI.CardButtonRef.onClick.RemoveAllListeners();
+                    cardUI.CardButtonRef.onClick.AddListener(() => cardUI.OnClickPlayCard());
                 }
             }
         }
@@ -452,40 +406,21 @@ public class UIManager : MonoBehaviour
 
     public void ShowWildColorChooser(Card card)
     {
-        DisablePlayerHand(); // Disable hand    
-        pendingWildCard = card;        
+        DisablePlayerHand(); 
+        pendingWildCard = card;
         wildColorChooserPanel.SetActive(true);
     }
 
     public void OnWildColorChosen(string chosenColor)
     {
         wildColorChooserPanel.SetActive(false);
-        if (pendingWildCard != null)
-        {
-            var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;            
-            currentPlayer.PlayCard(pendingWildCard);
-            GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
-            pendingWildCard = null;
-        }
-    }
-
-    public void ShowPauseMenu(bool show)
-    {
-        pausePanel.enabled = show;
-    }
-
-    public void DisplayGameOver(string winnerName)
-    {
-        gameOverPanel.enabled = true;
-        winnerNameText.text = $"{winnerName} wins!";
-    }
-
-    public void OnHumanPlayerCardClicked(Card card)
-    {
-        // Get card reference from component instead of parameter
         var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
-        if (currentPlayer == null) return;
-        currentPlayer.PlaySelectedCard(card);
+        if (currentPlayer.PlayCard(pendingWildCard))
+        {
+            GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
+            GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(currentPlayer);
+            GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
+        }
     }
 
     public void OnDrawCardButtonClicked()
@@ -499,6 +434,34 @@ public class UIManager : MonoBehaviour
             // Update UI immediately
             UpdatePlayerHandDisplay(currentPlayer);
         }
+    }
+
+    #endregion
+
+    #region GUI Methods
+
+    public void ShowPauseMenu(bool show)
+    {
+        pausePanel.enabled = show;
+    }
+
+    public void DisplayGameOver(string winnerName)
+    {
+        gameOverPanel.enabled = true;
+        winnerNameText.text = $"{winnerName} wins!";
+    }
+
+    public void ShowDirectionIndicator(bool reversed)
+    {
+        directionIndicator.sprite = reversed ? reverseDirectionSprite : normalDirectionSprite;
+        directionIndicator.gameObject.SetActive(true);
+        StartCoroutine(HideDirectionIndicatorAfterDelay(2f));
+    }
+
+    private IEnumerator HideDirectionIndicatorAfterDelay(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+        directionIndicator.gameObject.SetActive(false);
     }
 
     #endregion

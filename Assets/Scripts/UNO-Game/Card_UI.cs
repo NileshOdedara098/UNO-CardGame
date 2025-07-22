@@ -32,8 +32,7 @@ public class Card_UI : MonoBehaviour
     Vector2 middleImageSizeDelta,
     string middleText = "",
     Sprite cornerImage = null,
-    Sprite middleImageSprite = null
-)
+    Sprite middleImageSprite = null)
     {
         // Set background image
         if (cardBgImage != null)
@@ -93,6 +92,14 @@ public class Card_UI : MonoBehaviour
         cardMiddleText.enabled = !string.IsNullOrEmpty(middleText);
     }
 
+    public void OnClickPlayCard()
+    {
+        // Get card reference from component instead of parameter
+        var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
+        if (currentPlayer == null) return;
+        currentPlayer.PlaySelectedCard(CardData);
+    }
+
     #endregion
 
 }
@@ -126,14 +133,7 @@ public class Card
         Number = number;
         Color = color;
         Type = type;
-    }
-
-    public bool IsPlayable()
-    {
-        Card topCard = GameManager.Instance?.GetDeckManager().TopDiscardCard;
-        if (topCard == null) return false;        
-        return RuleEngine.CanPlay(this, topCard, GameManager.Instance.CurrentColor);
-    }
+    }   
 }
 
 public enum CardType_UNO
