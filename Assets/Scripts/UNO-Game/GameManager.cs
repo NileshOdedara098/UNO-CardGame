@@ -235,7 +235,7 @@ public class GameManager : MonoBehaviour
             {
                 uiManager.HighlightStackableCards(pendingPenaltyType);
                 uiManager.DisplayDialogue($"Play a {pendingPenaltyType} to stack!");
-                yield return new WaitUntil(() => uiManager.humanPlayerMadeMove);
+                yield return new WaitUntil(() => uiManager.HasHumanPlayerMadeMove());
                 currentState = GameState.CardEffect;
                 yield break;
             }
@@ -281,6 +281,9 @@ public class GameManager : MonoBehaviour
         uiManager.UpdateDiscardPileDisplay(card);
         ApplyCardEffect(player, card);
 
+        if (player is HumanPlayer)
+            uiManager.UpdatePlayerHandDisplay(currentPlayer);
+        
         // Check for UNO call opportunity
         if (player.CardsLeft == 1)
         {

@@ -28,7 +28,8 @@ public class HumanPlayer : PlayerBase
             else
             {
                 GameManager.Instance.ProcessPlayedCard(this, cardToPlay, cardToPlay.Color);
-            }
+            }            
+            GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
         }
     }
 

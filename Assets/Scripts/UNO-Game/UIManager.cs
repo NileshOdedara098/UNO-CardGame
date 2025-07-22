@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Drawing;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -52,7 +51,7 @@ public class UIManager : MonoBehaviour
 
     private Card pendingWildCard;
 
-    internal bool humanPlayerMadeMove = false;
+    private bool humanPlayerMadeMove = false;
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
 
@@ -460,16 +459,13 @@ public class UIManager : MonoBehaviour
     }
 
     public void OnWildColorChosen(string chosenColor)
-    {                
+    {
         wildColorChooserPanel.SetActive(false);
         if (pendingWildCard != null)
         {
             var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
             GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
-            SetHumanPlayerMadeMove(true);
             pendingWildCard = null;
-            UpdatePlayerHandDisplay(currentPlayer);
-            UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
         }
     }
 
@@ -503,9 +499,6 @@ public class UIManager : MonoBehaviour
         else
         {
             currentPlayer.PlaySelectedCard(card);
-            SetHumanPlayerMadeMove(true);
-            UpdatePlayerHandDisplay(currentPlayer);
-            UpdateDiscardPileDisplay(GameManager.Instance.GetDeckManager().TopDiscardCard);
         }
     }
 
