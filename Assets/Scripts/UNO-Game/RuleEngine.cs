@@ -4,24 +4,15 @@ public static class RuleEngine
 {
     public static bool CanPlay(Card card, Card topCard, string currentColor)
     {
-        if (card.IsWild) return true;
-        else if (card.Type != CardType_UNO.Wild_DrawFour &&
-            (card.Type == topCard.Type &&
-            card.Number == topCard.Number))
-            return true;
-        else if ((card.Type == CardType_UNO.Number
-            && topCard.Type == CardType_UNO.Number)
-            && card.Color == currentColor)
-            return true;
-        else
-        {
-            return false;
-        }
+        if (card.IsWild) return true; // Wild cards are always playable
+        if (card.Color == currentColor) return true; // Color matches current color
+        if (card.Number == topCard.Number) return true; // Number matches
+        if (card.Type == topCard.Type && card.Type != CardType_UNO.Number) return true; // Action type matches (Skip, Reverse, Draw Two)
+        return false;
     }
 
     public static bool IsValidWildDrawFour(IPlayer player, Card topCard, string currentColor)
     {
-        // Player cannot play Wild Draw Four if they have a matching color card
-        return !player.Hand.Any(c => c.Color == currentColor && c.Type != CardType_UNO.Wild_DrawFour);
+        return !player.Hand.Any(c => c.Type != CardType_UNO.Wild_DrawFour && CanPlay(c, topCard, currentColor));
     }
 }

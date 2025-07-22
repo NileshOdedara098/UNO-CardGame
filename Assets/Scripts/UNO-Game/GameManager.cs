@@ -91,6 +91,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
+
     private IEnumerator SetupGame()
     {
         Debug.Log("GameFlowManager: Starting game setup.");
@@ -158,7 +159,7 @@ public class GameManager : MonoBehaviour
         uiManager.DisplayDialogue($"It's {currentPlayer.Name}'s turn!");
         uiManager.SetUnoButtonActive(false);
 
-        // Track strategy for AI players
+        // AI strategy
         if (currentPlayer is AiPlayer aiPlayer)
         {
             aiPlayer.currentStrategy = aiPlayer.GetBestStrategy();
@@ -193,33 +194,29 @@ public class GameManager : MonoBehaviour
             yield return new WaitForSeconds(1f);
         }
 
+        // Centralized UNO check after player's move
+        if (currentPlayer.CardsLeft == 1)
+        {
+            if (!unoCalled[currentPlayer])
+            {
+                DrawCardsToPlayer(currentPlayer, 2);
+                uiManager.DisplayDialogue($"{currentPlayer.Name} forgot to call UNO! +2 penalty");
+                uiManager.UpdatePlayerCardCount(currentPlayer);
+            }
+            uiManager.SetUnoButtonActive(true);
+            unoCalled[currentPlayer] = false;
+        }
+
         // Check win condition
         if (currentPlayer.CardsLeft == 0)
         {
-            // Only check UNO if player actually has 0 cards
-            CheckUno(currentPlayer);
-
-            // Re-check card count after potential penalty
-            if (currentPlayer.CardsLeft == 0)
-            {
-                Debug.Log($"{currentPlayer.Name} has won the game!");
-                uiManager.DisplayGameOver(currentPlayer.Name);
-                currentState = GameState.GameOver;
-                yield break;
-            }
+            Debug.Log($"{currentPlayer.Name} has won the game!");
+            uiManager.DisplayGameOver(currentPlayer.Name);
+            currentState = GameState.GameOver;
+            yield break;
         }
 
-        if (currentPlayer.CardsLeft == 1 && !unoCalled[currentPlayer])
-        {
-            // Penalty if not called
-            DrawCardsToPlayer(currentPlayer, 2);
-            uiManager.DisplayDialogue($"{currentPlayer.Name} forgot to call UNO! +2 penalty");
-
-            // Update UI immediately
-            GameManager.Instance.GetUIManager().UpdatePlayerCardCount(currentPlayer);
-        }
-
-        // Move to next state
+        // Move to process card effects (skip, reverse, stacking, etc.)
         currentState = GameState.CardEffect;
     }
 
@@ -227,12 +224,15 @@ public class GameManager : MonoBehaviour
     {
         IPlayer penaltyPlayer = turnManager.GetCurrentPlayer();
         bool canStack = penaltyPlayer.HasStackableCard(pendingPenaltyType);
+
         if (canStack)
         {
             if (penaltyPlayer is AiPlayer ai)
             {
                 Card stackCard = ai.Hand.First(c => c.Type == pendingPenaltyType);
                 ai.PlayCard(stackCard);
+                ApplyCardEffect(ai, stackCard);
+                // Immediately go to CardEffect state for further stacking
                 currentState = GameState.CardEffect;
                 yield break;
             }
@@ -241,11 +241,14 @@ public class GameManager : MonoBehaviour
                 uiManager.HighlightStackableCards(pendingPenaltyType);
                 uiManager.DisplayDialogue($"Play a {pendingPenaltyType} to stack!");
                 yield return new WaitUntil(() => uiManager.humanPlayerMadeMove);
+                // Get the played card from human action, then:
+                // ApplyCardEffect(human, playedCard); // This should be done in your input handler
                 currentState = GameState.CardEffect;
                 yield break;
             }
         }
 
+        // If no stack, apply penalty and advance turn
         uiManager.DisplayDialogue($"{penaltyPlayer.Name} draws {pendingDrawCount} cards!");
         for (int i = 0; i < pendingDrawCount; i++)
         {
@@ -263,16 +266,17 @@ public class GameManager : MonoBehaviour
 
     private IEnumerator ProcessCardEffects()
     {
-        turnManager.NextTurn();
-        yield return new WaitForSeconds(0.5f);
+        // Only move to PenaltyProcessing if there's a pending penalty
         if (pendingDrawCount > 0)
         {
             currentState = GameState.PenaltyProcessing;
+            yield break;
         }
-        else
-        {
-            currentState = GameState.PlayerTurn;
-        }
+
+        // Handle skip, reverse, etc., then advance turn
+        turnManager.NextTurn();
+        yield return new WaitForSeconds(0.5f);
+        currentState = GameState.PlayerTurn;
     }
 
     public void ProcessPlayedCard(IPlayer player, Card card, string chosenColor = null)
