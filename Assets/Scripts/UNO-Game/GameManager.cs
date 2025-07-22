@@ -158,6 +158,12 @@ public class GameManager : MonoBehaviour
         uiManager.DisplayDialogue($"It's {currentPlayer.Name}'s turn!");
         uiManager.SetUnoButtonActive(false);
 
+        // Track strategy for AI players
+        if (currentPlayer is AiPlayer aiPlayer)
+        {
+            aiPlayer.currentStrategy = aiPlayer.GetBestStrategy();
+        }
+
         // Human player UI setup
         if (currentPlayer is HumanPlayer)
         {
@@ -169,12 +175,6 @@ public class GameManager : MonoBehaviour
         else
         {
             uiManager.DisablePlayerHand();
-        }
-
-        // Track strategy for AI players
-        if (currentPlayer is AiPlayer aiPlayer)
-        {
-            aiPlayer.currentStrategy = aiPlayer.GetBestStrategy();
         }
 
         currentPlayer.TakeTurn();
@@ -227,7 +227,6 @@ public class GameManager : MonoBehaviour
     {
         IPlayer penaltyPlayer = turnManager.GetCurrentPlayer();
         bool canStack = penaltyPlayer.HasStackableCard(pendingPenaltyType);
-
         if (canStack)
         {
             if (penaltyPlayer is AiPlayer ai)
@@ -264,23 +263,8 @@ public class GameManager : MonoBehaviour
 
     private IEnumerator ProcessCardEffects()
     {
-        yield return new WaitForSeconds(0.5f);
-
-        if (pendingDrawCount > 0)
-        {
-            currentState = GameState.PenaltyProcessing;
-            yield break;
-        }
-
         turnManager.NextTurn();
-
-        // Handle skip immediately after turn advancement
-        if (skipNextPlayer)
-        {
-            turnManager.NextTurn();
-        }
-
-        // Move to penalty processing if needed
+        yield return new WaitForSeconds(0.5f);
         if (pendingDrawCount > 0)
         {
             currentState = GameState.PenaltyProcessing;
@@ -295,19 +279,15 @@ public class GameManager : MonoBehaviour
     {
         if (card.IsWild)
         {
-            CurrentColor = chosenColor ?? (player as AiPlayer)?.ChooseMostCommonColor() ?? "Red";
+            CurrentColor = chosenColor;
         }
         else
         {
             CurrentColor = card.Color;
         }
 
-        string cardType = card.Type == CardType_UNO.Number ?
-            $"{card.Color} {card.Number}" :
-            $"{card.Color} {card.Type}";
-
+        string cardType = card.Type == CardType_UNO.Number ? $"{card.Color} {card.Number}" : $"{card.Color} {card.Type}";
         uiManager.DisplayDialogue($"{player.Name} played {cardType}");
-
         deckManager.DiscardCard(card);
         uiManager.UpdateDiscardPileDisplay(card);
         ApplyCardEffect(player, card);
