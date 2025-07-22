@@ -195,14 +195,10 @@ public class GameManager : MonoBehaviour
         }
 
         // Centralized UNO check after player's move
-        if (currentPlayer.CardsLeft == 1)
+        CheckUno(currentPlayer);
+
+        if (currentPlayer.CardsLeft == 1 && currentPlayer is HumanPlayer)
         {
-            if (!unoCalled[currentPlayer])
-            {
-                DrawCardsToPlayer(currentPlayer, 2);
-                uiManager.DisplayDialogue($"{currentPlayer.Name} forgot to call UNO! +2 penalty");
-                uiManager.UpdatePlayerCardCount(currentPlayer);
-            }
             uiManager.SetUnoButtonActive(true);
             unoCalled[currentPlayer] = false;
         }
@@ -364,17 +360,17 @@ public class GameManager : MonoBehaviour
 
     private void CheckUno(IPlayer player)
     {
-        if (player.CardsLeft != 0) return;
+        if (player.CardsLeft != 1) return;
 
         if (!unoCalled.ContainsKey(player) || !unoCalled[player])
         {
-            // Penalty for not calling UNO
             for (int i = 0; i < 2; i++)
             {
                 Card drawn = deckManager.DrawCard();
                 if (drawn != null) player.AddCard(drawn);
             }
             uiManager.DisplayDialogue($"{player.Name} forgot to call UNO! +2 penalty");
+            uiManager.UpdatePlayerCardCount(player);
         }
     }
 
