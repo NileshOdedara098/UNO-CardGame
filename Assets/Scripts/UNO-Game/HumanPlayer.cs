@@ -27,7 +27,7 @@ public class HumanPlayer : PlayerBase
 
         if (inPenalty)
         {
-            if (!RuleEngine.CanStackPenalty(cardToPlay, GameManager.Instance.pendingPenaltyType))
+            if (!RuleEngine.CanStackPenalty(cardToPlay, GameManager.Instance.pendingPenaltyType, GameManager.Instance.ActiveStackingRule))
             {
                 Debug.LogWarning("Invalid stack card played by human");
                 return;

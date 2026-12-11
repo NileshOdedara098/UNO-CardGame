@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -71,7 +72,39 @@ public abstract class PlayerBase : IPlayer
 
     public bool HasStackableCard(CardType_UNO penaltyType)
     {
-        return Hand.Any(c => RuleEngine.CanStackPenalty(c, penaltyType));
+        PenaltyStackingRule rule = GameManager.Instance != null
+            ? GameManager.Instance.ActiveStackingRule
+            : PenaltyStackingRule.Matching;
+        return HasStackableCard(penaltyType, rule);
+    }
+
+    public bool HasStackableCard(CardType_UNO penaltyType, PenaltyStackingRule rule)
+    {
+        return Hand.Any(c => RuleEngine.CanStackPenalty(c, penaltyType, rule));
+    }
+
+    public void SortHand()
+    {
+        if (hand == null || hand.Count <= 1) return;
+
+        var sorted = hand
+            .OrderBy(GetColorSortOrder)
+            .ThenBy(c => c == null ? int.MaxValue : c.Number)
+            .ToList();
+
+        hand.Clear();
+        hand.AddRange(sorted);
+    }
+
+    private static int GetColorSortOrder(Card card)
+    {
+        if (card == null) return 6;
+        if (string.Equals(card.Color, "Red", StringComparison.OrdinalIgnoreCase)) return 0;
+        if (string.Equals(card.Color, "Green", StringComparison.OrdinalIgnoreCase)) return 1;
+        if (string.Equals(card.Color, "Blue", StringComparison.OrdinalIgnoreCase)) return 2;
+        if (string.Equals(card.Color, "Yellow", StringComparison.OrdinalIgnoreCase)) return 3;
+        if (string.Equals(card.Color, "Wild", StringComparison.OrdinalIgnoreCase) || card.IsWild) return 4;
+        return 5;
     }
 
     public bool CanPlayCard(Card card)

@@ -71,6 +71,22 @@ public class UIManager : MonoBehaviour
     [SerializeField] private Button challengeWildFourButton;
     [SerializeField] private TMP_Text penaltyPromptText;
 
+    [Header("Sprint 3 Setup & Gameplay UI")]
+    [SerializeField] private TMP_Text stackingRuleButtonText;
+    [SerializeField] private TMP_Text matchModeButtonText;
+    [SerializeField] private TMP_Text aiDifficultyButtonText;
+    [SerializeField] private Button sortHandButton;
+    [SerializeField] private TMP_Text scoreboardText;
+    [SerializeField] private TMP_Text playAgainButtonText;
+
+    private PenaltyStackingRule selectedStackingRule = PenaltyStackingRule.Matching;
+    private MatchMode selectedMatchMode = MatchMode.QuickMatch;
+    private AiDifficulty selectedAiDifficulty = AiDifficulty.Standard;
+
+    public PenaltyStackingRule SelectedStackingRule => selectedStackingRule;
+    public MatchMode SelectedMatchMode => selectedMatchMode;
+    public AiDifficulty SelectedAiDifficulty => selectedAiDifficulty;
+
     private Coroutine directionIndicatorCoroutine;
     private Coroutine discardAnimationCoroutine;
 
@@ -136,6 +152,7 @@ public class UIManager : MonoBehaviour
         {
             cardPool = new CardPool(cardPrefab, 20);
         }
+        UpdateSetupOptionLabels();
         InitializeMenuCards();
     }
 
@@ -231,12 +248,52 @@ public class UIManager : MonoBehaviour
     {
         if (MainMenuUIRef != null) MainMenuUIRef.enabled = false;
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = true;
+        UpdateSetupOptionLabels();
 
         foreach (RectTransform cardObj in scrollingCards)
         {
             if (cardObj != null && cardPool != null) cardPool.ReturnCard(cardObj.gameObject);
         }
         scrollingCards.Clear();
+    }
+
+    public void OnCycleStackingRuleClicked()
+    {
+        selectedStackingRule = (PenaltyStackingRule)(((int)selectedStackingRule + 1) % 3);
+        UpdateSetupOptionLabels();
+    }
+
+    public void OnCycleMatchModeClicked()
+    {
+        selectedMatchMode = selectedMatchMode == MatchMode.QuickMatch
+            ? MatchMode.Points500
+            : MatchMode.QuickMatch;
+        UpdateSetupOptionLabels();
+    }
+
+    public void OnCycleAiDifficultyClicked()
+    {
+        selectedAiDifficulty = (AiDifficulty)(((int)selectedAiDifficulty + 1) % 3);
+        UpdateSetupOptionLabels();
+    }
+
+    private void UpdateSetupOptionLabels()
+    {
+        if (stackingRuleButtonText != null)
+        {
+            stackingRuleButtonText.text = $"Stacking: {selectedStackingRule}";
+        }
+
+        if (matchModeButtonText != null)
+        {
+            string modeLabel = selectedMatchMode == MatchMode.Points500 ? "500 Points" : "Quick Match";
+            matchModeButtonText.text = $"Mode: {modeLabel}";
+        }
+
+        if (aiDifficultyButtonText != null)
+        {
+            aiDifficultyButtonText.text = $"AI: {selectedAiDifficulty}";
+        }
     }
 
     public void OpenMainMenuUI()
@@ -264,7 +321,7 @@ public class UIManager : MonoBehaviour
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
         if (GameManager.Instance != null)
         {
-            GameManager.Instance.StartGame(numberOfAI);
+            GameManager.Instance.StartGame(numberOfAI, selectedStackingRule, selectedMatchMode, selectedAiDifficulty);
             if (GameplayUIRef != null) GameplayUIRef.enabled = true;
         }
         else
@@ -335,6 +392,9 @@ public class UIManager : MonoBehaviour
         if (endTurnButton != null) endTurnButton.gameObject.SetActive(false);
         if (directionIndicator != null) directionIndicator.gameObject.SetActive(false);
         if (drawDeckButton != null) drawDeckButton.interactable = false;
+        if (sortHandButton != null) sortHandButton.interactable = true;
+        if (scoreboardText != null) scoreboardText.text = string.Empty;
+        if (playAgainButtonText != null) playAgainButtonText.text = "Play Again!";
         HidePenaltyChoicePanel();
         UpdateActiveColorIndicator(string.Empty);
     }
@@ -399,7 +459,10 @@ public class UIManager : MonoBehaviour
                 bool isPlayable;
                 if (penaltyType.HasValue)
                 {
-                    isPlayable = RuleEngine.CanStackPenalty(card, penaltyType.Value);
+                    PenaltyStackingRule stackingRule = GameManager.Instance != null
+                        ? GameManager.Instance.ActiveStackingRule
+                        : PenaltyStackingRule.Matching;
+                    isPlayable = RuleEngine.CanStackPenalty(card, penaltyType.Value, stackingRule);
                 }
                 else if (forcedPlayableCard != null)
                 {
@@ -552,7 +615,7 @@ public class UIManager : MonoBehaviour
 
     public void OnAcceptPenaltyClicked()
     {
-        if (GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (Time.timeScale <= 0f || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
         HidePenaltyChoicePanel();
         DisablePlayerHand();
         GameManager.Instance.OnHumanAcceptPenalty();
@@ -560,7 +623,7 @@ public class UIManager : MonoBehaviour
 
     public void OnChallengeWildFourClicked()
     {
-        if (GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (Time.timeScale <= 0f || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
         HidePenaltyChoicePanel();
         DisablePlayerHand();
         GameManager.Instance.OnHumanChallengeWildFour();
@@ -578,7 +641,70 @@ public class UIManager : MonoBehaviour
         if (pausePanel != null) pausePanel.enabled = false;
         if (gameOverPanel != null) gameOverPanel.enabled = false;
         if (GameplayUIRef != null) GameplayUIRef.enabled = true;
-        if (GameManager.Instance != null) GameManager.Instance.RestartGame();
+        if (GameManager.Instance != null)
+        {
+            if (GameManager.Instance.IsWaitingForNextRound)
+            {
+                GameManager.Instance.StartNextRound();
+            }
+            else
+            {
+                GameManager.Instance.RestartGame();
+            }
+        }
+    }
+
+    public void OnSortHandClicked()
+    {
+        if (Time.timeScale <= 0f || GameManager.Instance == null || !GameManager.Instance.IsMatchActive) return;
+        if (IsWildColorChooserOpen() || GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (penaltyChoicePanel != null && penaltyChoicePanel.activeSelf) return;
+
+        var playerManager = GameManager.Instance.GetPlayerManager();
+        var turnManager = GameManager.Instance.GetTurnManager();
+        if (playerManager == null || turnManager == null) return;
+
+        HumanPlayer human = null;
+        foreach (var player in playerManager.Players)
+        {
+            if (player is HumanPlayer hp)
+            {
+                human = hp;
+                break;
+            }
+        }
+        if (human == null) return;
+
+        human.SortHand();
+
+        bool isHumansTurn = ReferenceEquals(turnManager.GetCurrentPlayer(), human);
+        if (!isHumansTurn || humanPlayerMadeMove)
+        {
+            UpdatePlayerHandDisplay(human);
+            DisablePlayerHand();
+            return;
+        }
+
+        if (GameManager.Instance.PendingDrawCount > 0)
+        {
+            if (human.HasStackableCard(GameManager.Instance.pendingPenaltyType, GameManager.Instance.ActiveStackingRule))
+            {
+                UpdatePlayerHandDisplay(human, GameManager.Instance.pendingPenaltyType);
+            }
+            else
+            {
+                UpdatePlayerHandDisplay(human);
+                DisablePlayerHand();
+            }
+        }
+        else if (human.HasDrawnThisTurn && human.DrawnPlayableCard != null)
+        {
+            UpdatePlayerHandDisplay(human, null, human.DrawnPlayableCard);
+        }
+        else
+        {
+            UpdatePlayerHandDisplay(human);
+        }
     }
 
     public void OnReturnHomeClicked()
@@ -813,8 +939,80 @@ public class UIManager : MonoBehaviour
 
     public void DisplayGameOver(string winnerName)
     {
+        DisplayGameOver(winnerName, 0, MatchMode.QuickMatch, 1, null, false);
+    }
+
+    public void DisplayGameOver(
+        string winnerName,
+        int roundPoints,
+        MatchMode matchMode,
+        int roundNumber,
+        IReadOnlyDictionary<string, int> scores,
+        bool isWaitingForNextRound)
+    {
         if (gameOverPanel != null) gameOverPanel.enabled = true;
-        if (winnerNameText != null) winnerNameText.text = $"{winnerName} wins!";
+        if (sortHandButton != null) sortHandButton.interactable = false;
+
+        if (winnerNameText != null)
+        {
+            if (matchMode == MatchMode.Points500)
+            {
+                if (isWaitingForNextRound)
+                {
+                    winnerNameText.text = $"Round {roundNumber} Winner: {winnerName} (+{roundPoints} pts)";
+                }
+                else
+                {
+                    int totalScore = (scores != null && scores.TryGetValue(winnerName, out int score)) ? score : roundPoints;
+                    winnerNameText.text = $"{winnerName} Wins the Match! ({totalScore} pts)";
+                }
+            }
+            else
+            {
+                winnerNameText.text = roundPoints > 0
+                    ? $"{winnerName} Won! (+{roundPoints} pts)"
+                    : $"{winnerName} Won!";
+            }
+        }
+
+        if (scoreboardText != null)
+        {
+            scoreboardText.text = FormatScoreboard(scores, roundPoints);
+        }
+
+        if (playAgainButtonText != null)
+        {
+            playAgainButtonText.text = isWaitingForNextRound ? "Next Round" : "Play Again!";
+        }
+    }
+
+    private string FormatScoreboard(IReadOnlyDictionary<string, int> scores, int roundPoints)
+    {
+        if (scores == null || scores.Count == 0)
+        {
+            return roundPoints > 0 ? $"+{roundPoints} pts" : string.Empty;
+        }
+
+        var entries = new List<string>();
+        var playerManager = GameManager.Instance != null ? GameManager.Instance.GetPlayerManager() : null;
+        if (playerManager != null && playerManager.Players != null && playerManager.Players.Count > 0)
+        {
+            foreach (var player in playerManager.Players)
+            {
+                if (player == null || string.IsNullOrEmpty(player.Name)) continue;
+                int score = scores.TryGetValue(player.Name, out int val) ? val : 0;
+                entries.Add($"{player.Name}: {score}");
+            }
+        }
+        else
+        {
+            foreach (var kvp in scores)
+            {
+                entries.Add($"{kvp.Key}: {kvp.Value}");
+            }
+        }
+
+        return string.Join(" | ", entries);
     }
 
     public void ShowDirectionIndicator(bool reversed)

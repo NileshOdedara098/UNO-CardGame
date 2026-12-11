@@ -14,6 +14,9 @@ public class GameManager : MonoBehaviour
     [SerializeField] private TurnManager turnManager;
     [SerializeField] private CardDatabase cardDatabase;
 
+    [Header("Sprint 3 Match Settings")]
+    [SerializeField] private int targetWinScore = 500;
+
     private int pendingDrawCount = 0;
     public CardType_UNO pendingPenaltyType = CardType_UNO.Number;
     private bool skipNextPlayer = false;
@@ -21,6 +24,14 @@ public class GameManager : MonoBehaviour
 
     private int lastAiPlayersCount = 1;
     private Coroutine stateMachineCoroutine;
+
+    // Sprint 3 match & round progression state
+    private int currentRound = 1;
+    private readonly Dictionary<string, int> playerScores = new Dictionary<string, int>();
+    private PenaltyStackingRule activeStackingRule = PenaltyStackingRule.Matching;
+    private MatchMode activeMatchMode = MatchMode.QuickMatch;
+    private AiDifficulty activeAiDifficulty = AiDifficulty.Standard;
+    private bool isWaitingForNextRound = false;
 
     // Wild Draw Four bluff & challenge state (5B)
     private IPlayer lastWildDrawFourPlayer;
@@ -36,6 +47,13 @@ public class GameManager : MonoBehaviour
     public bool IsPenaltyChoiceOpen { get; private set; }
     public IPlayer LastWildDrawFourPlayer => lastWildDrawFourPlayer;
     public bool LastWildDrawFourWasLegal => lastWildDrawFourWasLegal;
+    public int CurrentRound => currentRound;
+    public IReadOnlyDictionary<string, int> PlayerScores => playerScores;
+    public PenaltyStackingRule ActiveStackingRule => activeStackingRule;
+    public MatchMode ActiveMatchMode => activeMatchMode;
+    public AiDifficulty ActiveAiDifficulty => activeAiDifficulty;
+    public int TargetWinScore => targetWinScore > 0 ? targetWinScore : 500;
+    public bool IsWaitingForNextRound => isWaitingForNextRound;
 
     // Game State Machine
     private enum GameState
@@ -71,22 +89,79 @@ public class GameManager : MonoBehaviour
 
     public void StartGame(int aiPlayersCount)
     {
+        StartGame(aiPlayersCount, PenaltyStackingRule.Matching, MatchMode.QuickMatch, AiDifficulty.Standard);
+    }
+
+    public void StartGame(
+        int aiPlayersCount,
+        PenaltyStackingRule stackingRule,
+        MatchMode matchMode,
+        AiDifficulty aiDifficulty)
+    {
         StopGame();
         lastAiPlayersCount = Mathf.Clamp(aiPlayersCount, 1, 5);
-        CurrentColor = "";
-        uiManager.Initialize();
-        deckManager.InitializeDeck();
-        playerManager.InitializePlayers(lastAiPlayersCount);
-        currentState = GameState.Setup;
-        stateMachineCoroutine = StartCoroutine(StateMachine());
+        activeStackingRule = stackingRule;
+        activeMatchMode = matchMode;
+        activeAiDifficulty = aiDifficulty;
+        currentRound = 1;
+        isWaitingForNextRound = false;
+
+        InitializeRound();
+        InitializeMatchScores();
+    }
+
+    public void StartNextRound()
+    {
+        ResetRoundState();
+        currentRound++;
+        isWaitingForNextRound = false;
+
+        InitializeRound();
+        EnsureMatchScoreEntries();
     }
 
     public void RestartGame()
     {
-        StartGame(lastAiPlayersCount);
+        StartGame(lastAiPlayersCount, activeStackingRule, activeMatchMode, activeAiDifficulty);
     }
 
     public void StopGame()
+    {
+        ResetRoundState();
+        currentRound = 1;
+        playerScores.Clear();
+        isWaitingForNextRound = false;
+    }
+
+    private void InitializeRound()
+    {
+        CurrentColor = "";
+        if (uiManager != null) uiManager.Initialize();
+        if (deckManager != null) deckManager.InitializeDeck();
+        if (playerManager != null) playerManager.InitializePlayers(lastAiPlayersCount, activeAiDifficulty);
+        currentState = GameState.Setup;
+        stateMachineCoroutine = StartCoroutine(StateMachine());
+    }
+
+    private void InitializeMatchScores()
+    {
+        playerScores.Clear();
+        EnsureMatchScoreEntries();
+    }
+
+    private void EnsureMatchScoreEntries()
+    {
+        if (playerManager == null || playerManager.Players == null) return;
+        foreach (var player in playerManager.Players)
+        {
+            if (player != null && !string.IsNullOrEmpty(player.Name) && !playerScores.ContainsKey(player.Name))
+            {
+                playerScores[player.Name] = 0;
+            }
+        }
+    }
+
+    private void ResetRoundState()
     {
         StopAllCoroutines();
         stateMachineCoroutine = null;
@@ -366,7 +441,9 @@ public class GameManager : MonoBehaviour
         }
 
         currentPlayer = penaltyPlayer;
-        bool canStack = penaltyPlayer.HasStackableCard(pendingPenaltyType);
+        bool canStack = penaltyPlayer is PlayerBase playerBase
+            ? playerBase.HasStackableCard(pendingPenaltyType, activeStackingRule)
+            : penaltyPlayer.HasStackableCard(pendingPenaltyType);
         bool canChallenge = pendingPenaltyType == CardType_UNO.Wild_DrawFour &&
                             !wildDrawFourChallenged &&
                             lastWildDrawFourPlayer != null &&
@@ -381,15 +458,10 @@ public class GameManager : MonoBehaviour
 
             if (canStack)
             {
-                Card stackCard = null;
-                foreach (var c in ai.Hand)
-                {
-                    if (RuleEngine.CanStackPenalty(c, pendingPenaltyType))
-                    {
-                        stackCard = c;
-                        break;
-                    }
-                }
+                int nextCardsLeft = turnManager != null && turnManager.GetNextPlayer() != null
+                    ? turnManager.GetNextPlayer().CardsLeft
+                    : int.MaxValue;
+                Card stackCard = ai.ChooseStackCardForPenalty(pendingPenaltyType, activeStackingRule, nextCardsLeft);
 
                 if (stackCard != null)
                 {
@@ -404,7 +476,7 @@ public class GameManager : MonoBehaviour
                 }
             }
 
-            if (canChallenge && ShouldAiChallengeWildDrawFour(lastWildDrawFourPlayer))
+            if (canChallenge && ai.ShouldChallengeWildDrawFour(lastWildDrawFourPlayer))
             {
                 ResolveWildDrawFourChallenge(ai);
                 yield return new WaitForSeconds(0.6f);
@@ -519,12 +591,6 @@ public class GameManager : MonoBehaviour
         wildDrawFourChallenged = false;
     }
 
-    private bool ShouldAiChallengeWildDrawFour(IPlayer bluffer)
-    {
-        float probability = (bluffer != null && bluffer.CardsLeft <= 2) ? 0.50f : 0.30f;
-        return Random.value < probability;
-    }
-
     private void ResolveWildDrawFourChallenge(IPlayer challenger)
     {
         if (challenger == null || lastWildDrawFourPlayer == null)
@@ -635,15 +701,31 @@ public class GameManager : MonoBehaviour
     {
         if (currentState == GameState.GameOver) return;
         currentState = GameState.GameOver;
+        IsPenaltyChoiceOpen = false;
         StopAllCoroutines();
         stateMachineCoroutine = null;
 
         string winnerName = winner != null ? winner.Name : "Player";
-        uiManager.SetUnoButtonActive(false);
-        uiManager.SetEndTurnButtonActive(false);
-        uiManager.SetDrawDeckButtonInteractable(false);
-        uiManager.HidePenaltyChoicePanel();
-        uiManager.DisplayGameOver(winnerName);
+        int roundPoints = RuleEngine.CalculateRoundPoints(winner, playerManager != null ? playerManager.Players : null);
+
+        if (!playerScores.ContainsKey(winnerName))
+        {
+            playerScores[winnerName] = 0;
+        }
+        playerScores[winnerName] += roundPoints;
+
+        int winnerTotalScore = playerScores[winnerName];
+        bool isMatchOver = activeMatchMode == MatchMode.QuickMatch || winnerTotalScore >= TargetWinScore;
+        isWaitingForNextRound = !isMatchOver;
+
+        if (uiManager != null)
+        {
+            uiManager.SetUnoButtonActive(false);
+            uiManager.SetEndTurnButtonActive(false);
+            uiManager.SetDrawDeckButtonInteractable(false);
+            uiManager.HidePenaltyChoicePanel();
+            uiManager.DisplayGameOver(winnerName, roundPoints, activeMatchMode, currentRound, playerScores, isWaitingForNextRound);
+        }
     }
 
     private void ApplyCardEffect(IPlayer player, Card card)
@@ -669,15 +751,8 @@ public class GameManager : MonoBehaviour
                 break;
 
             case CardType_UNO.DrawTwo:
-                if (pendingPenaltyType == CardType_UNO.DrawTwo)
-                {
-                    pendingDrawCount += 2;
-                }
-                else
-                {
-                    pendingDrawCount = 2;
-                    pendingPenaltyType = CardType_UNO.DrawTwo;
-                }
+                pendingDrawCount = pendingDrawCount > 0 ? pendingDrawCount + 2 : 2;
+                pendingPenaltyType = CardType_UNO.DrawTwo;
                 uiManager.DisplayDialogue($"{player.Name} added +2 cards to draw pile!");
                 break;
 
@@ -686,15 +761,8 @@ public class GameManager : MonoBehaviour
                 break;
 
             case CardType_UNO.Wild_DrawFour:
-                if (pendingPenaltyType == CardType_UNO.Wild_DrawFour)
-                {
-                    pendingDrawCount += 4;
-                }
-                else
-                {
-                    pendingDrawCount = 4;
-                    pendingPenaltyType = CardType_UNO.Wild_DrawFour;
-                }
+                pendingDrawCount = pendingDrawCount > 0 ? pendingDrawCount + 4 : 4;
+                pendingPenaltyType = CardType_UNO.Wild_DrawFour;
                 uiManager.DisplayDialogue($"{player.Name} chose {CurrentColor} (+4)!");
                 break;
         }

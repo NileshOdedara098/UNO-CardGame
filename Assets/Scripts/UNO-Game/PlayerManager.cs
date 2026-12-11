@@ -8,10 +8,15 @@ public class PlayerManager : MonoBehaviour
     {
         public static IPlayer CreatePlayer(PlayerType type, string name)
         {
+            return CreatePlayer(type, name, AiDifficulty.Standard);
+        }
+
+        public static IPlayer CreatePlayer(PlayerType type, string name, AiDifficulty aiDifficulty)
+        {
             return type switch
             {
                 PlayerType.Human => new HumanPlayer(name),
-                PlayerType.AI => new AiPlayer(name),
+                PlayerType.AI => new AiPlayer(name, aiDifficulty),
                 _ => throw new ArgumentException("Invalid player type")
             };
         }
@@ -25,6 +30,11 @@ public class PlayerManager : MonoBehaviour
 
     public void InitializePlayers(int numberOfAIPlayers)
     {
+        InitializePlayers(numberOfAIPlayers, AiDifficulty.Standard);
+    }
+
+    public void InitializePlayers(int numberOfAIPlayers, AiDifficulty aiDifficulty)
+    {
         int clampedAI = Mathf.Clamp(numberOfAIPlayers, 1, 5);
         players.Clear();
 
@@ -34,7 +44,7 @@ public class PlayerManager : MonoBehaviour
         // Create AI Players (1..5)
         for (int i = 0; i < clampedAI; i++)
         {
-            players.Add(PlayerFactory.CreatePlayer(PlayerType.AI, $"AI Player {i + 1}"));
+            players.Add(PlayerFactory.CreatePlayer(PlayerType.AI, $"AI Player {i + 1}", aiDifficulty));
         }
 
         // Update UI profiles: activate 0..clampedAI, deactivate unused slots
