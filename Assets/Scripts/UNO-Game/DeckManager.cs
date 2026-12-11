@@ -19,9 +19,29 @@ public class DeckManager : MonoBehaviour
 
     public void InitializeDeck()
     {
-        deck = GameManager.Instance.CardDB.CreateFullDeck();
+        discardPile.Clear();
+        if (GameManager.Instance != null && GameManager.Instance.CardDB != null)
+        {
+            deck = GameManager.Instance.CardDB.CreateFullDeck();
+        }
+        else
+        {
+            deck = new List<Card>();
+        }
         Shuffle(deck);
         Debug.Log($"Deck initialized with {deck.Count} cards.");
+    }
+
+    public void InitializeDeck(IEnumerable<Card> cards)
+    {
+        discardPile.Clear();
+        deck = cards != null ? new List<Card>(cards) : new List<Card>();
+    }
+
+    public void ClearPiles()
+    {
+        deck.Clear();
+        discardPile.Clear();
     }
 
     public Card DrawCard()
@@ -31,14 +51,13 @@ public class DeckManager : MonoBehaviour
             ResetDeckFromDiscard();
             if (deck.Count == 0)
             {
-                Debug.LogError("Deck is empty after reset attempt");
+                Debug.LogWarning("Deck is empty after reset attempt.");
                 return null;
             }
         }
 
         Card drawnCard = deck[0];
         deck.RemoveAt(0);
-        Debug.Log($"{drawnCard.Color} {drawnCard.Number} drawn");
         return drawnCard;
     }
 
@@ -46,11 +65,11 @@ public class DeckManager : MonoBehaviour
     {
         if (card == null) return;
         discardPile.Add(card);
-        Debug.Log($"Discarded {card.Color} {card.Number}. Discard pile size: {discardPile.Count}");
     }
 
     public static void Shuffle<T>(List<T> list)
     {
+        if (list == null) return;
         int n = list.Count;
         while (n > 1)
         {
@@ -62,10 +81,12 @@ public class DeckManager : MonoBehaviour
         }
     }
     
-    private void ResetDeckFromDiscard()
+    public void ResetDeckFromDiscard()
     {
-        var topCard = discardPile.Last();
-        var toReshuffle = discardPile.Take(discardPile.Count - 1).ToList();
+        if (discardPile.Count <= 1) return;
+
+        Card topCard = discardPile[discardPile.Count - 1];
+        List<Card> toReshuffle = discardPile.GetRange(0, discardPile.Count - 1);
         deck.AddRange(toReshuffle);
         discardPile.Clear();
         discardPile.Add(topCard);
@@ -84,6 +105,11 @@ public class DeckManager : MonoBehaviour
             return null;
         }
 
+        if (GameManager.Instance == null || GameManager.Instance.CardDB == null || GameManager.Instance.GetUIManager() == null)
+        {
+            return null;
+        }
+
         CardData_UNO data = GameManager.Instance.CardDB.GetCardData(card.Number, card.Color);
         if (data == null)
         {
@@ -98,9 +124,14 @@ public class DeckManager : MonoBehaviour
 
     public void ConfigureCardView(GameObject cardObj, Card card)
     {
-        if (card == null)
+        if (cardObj == null || card == null)
         {
-            Debug.LogError("Attempted to configure view for null card");
+            Debug.LogError("Attempted to configure view for null card or object");
+            return;
+        }
+
+        if (GameManager.Instance == null || GameManager.Instance.CardDB == null)
+        {
             return;
         }
 
@@ -160,6 +191,8 @@ public class DeckManager : MonoBehaviour
 
     public Sprite GetActionSprite(CardType_UNO type)
     {
+        if (GameManager.Instance == null || GameManager.Instance.CardDB == null) return null;
+
         return type switch
         {
             CardType_UNO.Skip => GameManager.Instance.CardDB.SkipSignSprite,

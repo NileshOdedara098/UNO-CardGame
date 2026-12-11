@@ -2,25 +2,26 @@ using UnityEngine;
 using System.Collections.Generic;
 
 public class TurnManager : MonoBehaviour
-{    
-    private bool reverseDirection = false; 
+{
+    private bool reverseDirection = false;
     private int currentPlayerIndex = 0;
-    private List<IPlayer> players; 
+    private List<IPlayer> players;
 
     public int CurrentPlayerIndex => currentPlayerIndex;
     public bool IsReverseDirection => reverseDirection;
 
-    public void Initialize(List<IPlayer> gamePlayers) 
+    public void Initialize(List<IPlayer> gamePlayers)
     {
-        players = gamePlayers;
-        currentPlayerIndex = 0; 
+        players = gamePlayers ?? new List<IPlayer>();
+        currentPlayerIndex = 0;
         reverseDirection = false;
         Debug.Log("TurnManager initialized.");
     }
 
     public void StartGame()
     {
-        Debug.Log("TurnManager: Game started. Current player: " + players[currentPlayerIndex].Name);        
+        if (players == null || players.Count == 0) return;
+        Debug.Log("TurnManager: Game started. Current player: " + players[currentPlayerIndex].Name);
     }
 
     public void NextTurn()
@@ -43,42 +44,35 @@ public class TurnManager : MonoBehaviour
                 currentPlayerIndex = 0;
             }
         }
-        Debug.Log("Next turn. Current player: " + players[currentPlayerIndex].Name);        
     }
 
     public void ReverseDirection()
     {
         reverseDirection = !reverseDirection;
-        // Visual feedback
-        GameManager.Instance.GetUIManager().ShowDirectionIndicator(reverseDirection);
     }
 
     public IPlayer GetCurrentPlayer()
     {
-        if (players != null && players.Count > 0)
+        if (players == null || players.Count == 0) return null;
+        if (currentPlayerIndex < 0 || currentPlayerIndex >= players.Count)
         {
-            return players[currentPlayerIndex];
+            currentPlayerIndex = 0;
         }
-        return null;
+        return players[currentPlayerIndex];
     }
 
     public IPlayer GetNextPlayer()
     {
+        if (players == null || players.Count == 0) return null;
+        if (currentPlayerIndex < 0 || currentPlayerIndex >= players.Count)
+        {
+            currentPlayerIndex = 0;
+        }
+
         int playerCount = players.Count;
-        if (playerCount == 0) return null;
-
-        int currentIndex = players.IndexOf(players[currentPlayerIndex]);
-        int nextIndex;
-
-        // If reverse direction, decrement, else increment
-        if (IsReverseDirection)
-        {
-            nextIndex = (currentIndex - 1 + playerCount) % playerCount;
-        }
-        else
-        {
-            nextIndex = (currentIndex + 1) % playerCount;
-        }
+        int nextIndex = reverseDirection
+            ? (currentPlayerIndex - 1 + playerCount) % playerCount
+            : (currentPlayerIndex + 1) % playerCount;
 
         return players[nextIndex];
     }

@@ -94,9 +94,14 @@ public class Card_UI : MonoBehaviour
 
     public void OnClickPlayCard()
     {
+        if (Time.timeScale <= 0f || GameManager.Instance == null) return;
+        var turnManager = GameManager.Instance.GetTurnManager();
+        if (turnManager == null) return;
+
         // Get card reference from component instead of parameter
-        var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
+        var currentPlayer = turnManager.GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null) return;
+
         currentPlayer.PlaySelectedCard(CardData);
     }
 

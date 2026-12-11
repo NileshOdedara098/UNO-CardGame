@@ -55,12 +55,24 @@ public class UIManager : MonoBehaviour
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
 
-    [Header("New UI Elements")]    
+    [Header("New UI Elements")]
+    [SerializeField] private Button endTurnButton;
     [SerializeField] private Button unoButton;
     [SerializeField] private Image directionIndicator;
     [SerializeField] private Sprite normalDirectionSprite;
     [SerializeField] private Sprite reverseDirectionSprite;
     [SerializeField] internal GameObject cardPrefab;
+
+    [Header("Additional Gameplay UI")]
+    [SerializeField] private Button drawDeckButton;
+    [SerializeField] private Image activeColorIndicator;
+    [SerializeField] private GameObject penaltyChoicePanel;
+    [SerializeField] private Button acceptPenaltyButton;
+    [SerializeField] private Button challengeWildFourButton;
+    [SerializeField] private TMP_Text penaltyPromptText;
+
+    private Coroutine directionIndicatorCoroutine;
+    private Coroutine discardAnimationCoroutine;
 
     [Serializable]
     private class CardPool
@@ -71,6 +83,7 @@ public class UIManager : MonoBehaviour
         public CardPool(GameObject cardPrefab, int initialSize)
         {
             prefab = cardPrefab;
+            if (prefab == null) return;
             for (int i = 0; i < initialSize; i++)
             {
                 GameObject card = Instantiate(prefab);
@@ -81,17 +94,20 @@ public class UIManager : MonoBehaviour
 
         public GameObject GetCard(Transform parent)
         {
+            if (prefab == null) return null;
             if (pool.Count == 0)
                 ExpandPool(5);
 
             GameObject card = pool.Dequeue();
-            card.transform.SetParent(parent);
+            card.transform.SetParent(parent, false);
+            card.transform.localScale = Vector3.one;
             card.SetActive(true);
             return card;
         }
 
         public void ReturnCard(GameObject card)
         {
+            if (card == null) return;
             card.SetActive(false);
             card.transform.SetParent(null);
             pool.Enqueue(card);
@@ -99,6 +115,7 @@ public class UIManager : MonoBehaviour
 
         private void ExpandPool(int count)
         {
+            if (prefab == null) return;
             for (int i = 0; i < count; i++)
             {
                 GameObject card = Instantiate(prefab);
@@ -115,12 +132,17 @@ public class UIManager : MonoBehaviour
 
     void Start()
     {
-        cardPool = new CardPool(cardPrefab, 20);
+        if (cardPrefab != null)
+        {
+            cardPool = new CardPool(cardPrefab, 20);
+        }
         InitializeMenuCards();
     }
 
     void Update()
     {
+        if (MainMenuUIRef != null && !MainMenuUIRef.enabled) return;
+
         scrollTimer += Time.deltaTime;
         if (scrollTimer >= SCROLL_SPEED)
         {
@@ -135,6 +157,9 @@ public class UIManager : MonoBehaviour
 
     private void InitializeMenuCards()
     {
+        if (cardPool == null || canvasTransform == null || GameManager.Instance == null || GameManager.Instance.CardDB == null)
+            return;
+
         // Return existing cards to pool
         foreach (RectTransform cardObj in scrollingCards)
         {
@@ -142,22 +167,23 @@ public class UIManager : MonoBehaviour
         }
         scrollingCards.Clear();
 
-        // Use DeckManager to create and shuffle cards
         List<Card> tempCards = GameManager.Instance.CardDB.CreateFullDeck();
-        DeckManager.Shuffle(tempCards); // Use static shuffle method
+        DeckManager.Shuffle(tempCards);
 
         if (tempCards.Count == 0) return;
 
         // Create sample card using pool
         GameObject sampleCardObj = cardPool.GetCard(canvasTransform);
         DeckManager deckManager = GameManager.Instance.GetDeckManager();
+        if (sampleCardObj == null || deckManager == null) return;
+
         deckManager.ConfigureCardView(sampleCardObj, tempCards[0]);
 
         // Measure card width
         RectTransform sampleCard = sampleCardObj.GetComponent<RectTransform>();
         LayoutRebuilder.ForceRebuildLayoutImmediate(sampleCard);
         cardWidth = sampleCard.rect.width;
-        cardPool.ReturnCard(sampleCardObj); // Return immediately after measurement
+        cardPool.ReturnCard(sampleCardObj);
 
         // Calculate positions
         scrollStartX = -canvasTransform.rect.width / 2 + cardWidth / 2;
@@ -166,6 +192,7 @@ public class UIManager : MonoBehaviour
         for (int i = 0; i < Mathf.Min(minAmountOfCard, tempCards.Count); i++)
         {
             GameObject cardView = cardPool.GetCard(canvasTransform);
+            if (cardView == null) continue;
             deckManager.ConfigureCardView(cardView, tempCards[i]);
             RectTransform cardRect = cardView.GetComponent<RectTransform>();
 
@@ -184,66 +211,66 @@ public class UIManager : MonoBehaviour
     {
         if (scrollingCards.Count == 0) return;
 
-        // Move last card to front for rightward scrolling
         RectTransform lastCard = scrollingCards[scrollingCards.Count - 1];
         scrollingCards.RemoveAt(scrollingCards.Count - 1);
         scrollingCards.Insert(0, lastCard);
 
-        // Reposition all cards
         for (int i = 0; i < scrollingCards.Count; i++)
         {
-            scrollingCards[i].anchoredPosition = new Vector2(
-                scrollStartX + (i * xOffset),
-                0f
-            );
+            if (scrollingCards[i] != null)
+            {
+                scrollingCards[i].anchoredPosition = new Vector2(
+                    scrollStartX + (i * xOffset),
+                    0f
+                );
+            }
         }
     }
 
     public void OpenAIToggleUI()
     {
-        MainMenuUIRef.enabled = false;
-        AISelectionUIRef.enabled = true;
+        if (MainMenuUIRef != null) MainMenuUIRef.enabled = false;
+        if (AISelectionUIRef != null) AISelectionUIRef.enabled = true;
 
-        // Return existing cards to pool
         foreach (RectTransform cardObj in scrollingCards)
         {
-            if (cardObj != null) cardPool.ReturnCard(cardObj.gameObject);
+            if (cardObj != null && cardPool != null) cardPool.ReturnCard(cardObj.gameObject);
         }
         scrollingCards.Clear();
     }
 
     public void OpenMainMenuUI()
     {
-        AISelectionUIRef.enabled = false;
-        MainMenuUIRef.enabled = true;
-        InitializeMenuCards(); // Reinitialize when returning to menu
+        if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
+        if (MainMenuUIRef != null) MainMenuUIRef.enabled = true;
+        InitializeMenuCards();
     }
 
     public void StartGameButton()
     {
-        int numberOfAI = 0;
-        // Use toggle index instead of name parsing
-        for (int i = 0; i < aiPlayerToggles.Length; i++)
+        int numberOfAI = 1;
+        if (aiPlayerToggles != null)
         {
-            if (aiPlayerToggles[i].isOn)
+            for (int i = 0; i < aiPlayerToggles.Length; i++)
             {
-                // +1 because index 0 = 1 AI, index 1 = 2 AI, etc.
-                numberOfAI = i + 1;
-                break;
+                if (aiPlayerToggles[i] != null && aiPlayerToggles[i].isOn)
+                {
+                    numberOfAI = i + 1;
+                    break;
+                }
             }
         }
 
-        AISelectionUIRef.enabled = false;
+        if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
         if (GameManager.Instance != null)
         {
             GameManager.Instance.StartGame(numberOfAI);
-            GameplayUIRef.enabled = true;
+            if (GameplayUIRef != null) GameplayUIRef.enabled = true;
         }
         else
         {
             Debug.LogError("GameManager.Instance is null. Cannot start game.");
-            // Optional: Re-enable menu if game can't start
-            AISelectionUIRef.enabled = true;
+            if (AISelectionUIRef != null) AISelectionUIRef.enabled = true;
         }
     }
 
@@ -253,23 +280,91 @@ public class UIManager : MonoBehaviour
 
     public void Initialize()
     {
-        // Set up initial UI states, hide panels
-        dialogueText.text = "Welcome to UNO!";
-        wildColorChooserPanel.SetActive(false);
-        pausePanel.enabled = false;
-        gameOverPanel.enabled = false;
-        currentDiscardCardView = null;
-        // Setup new UI elements        
-        unoButton.onClick.AddListener(OnUnoClicked);        
-        unoButton.gameObject.SetActive(false);
-        directionIndicator.gameObject.SetActive(false);
+        if (cardPool == null && cardPrefab != null)
+        {
+            cardPool = new CardPool(cardPrefab, 20);
+        }
+
+        ResetGameplayUI();
+
+        if (dialogueText != null) dialogueText.text = "Welcome to UNO!";
+
+        if (unoButton != null)
+        {
+            unoButton.onClick.RemoveAllListeners();
+            unoButton.onClick.AddListener(OnUnoClicked);
+            unoButton.gameObject.SetActive(false);
+        }
+
+        if (endTurnButton != null)
+        {
+            endTurnButton.onClick.RemoveAllListeners();
+            endTurnButton.onClick.AddListener(OnEndTurnClicked);
+            endTurnButton.gameObject.SetActive(false);
+        }
+
+        EnsurePenaltyChoiceUI();
+        HidePenaltyChoicePanel();
+
         Debug.Log("UIManager Initialized.");
-    }               
+    }
+
+    public void ResetGameplayUI()
+    {
+        if (directionIndicatorCoroutine != null)
+        {
+            StopCoroutine(directionIndicatorCoroutine);
+            directionIndicatorCoroutine = null;
+        }
+        if (discardAnimationCoroutine != null)
+        {
+            StopCoroutine(discardAnimationCoroutine);
+            discardAnimationCoroutine = null;
+        }
+
+        pendingWildCard = null;
+        humanPlayerMadeMove = false;
+
+        ClearPlayerHandObjects();
+        ClearDiscardPileObjects();
+
+        if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(false);
+        if (pausePanel != null) pausePanel.enabled = false;
+        if (gameOverPanel != null) gameOverPanel.enabled = false;
+        if (unoButton != null) unoButton.gameObject.SetActive(false);
+        if (endTurnButton != null) endTurnButton.gameObject.SetActive(false);
+        if (directionIndicator != null) directionIndicator.gameObject.SetActive(false);
+        if (drawDeckButton != null) drawDeckButton.interactable = false;
+        HidePenaltyChoicePanel();
+        UpdateActiveColorIndicator(string.Empty);
+    }
+
+    private void ClearPlayerHandObjects()
+    {
+        if (playerHandContentHolder == null) return;
+        for (int i = playerHandContentHolder.childCount - 1; i >= 0; i--)
+        {
+            GameObject cardObj = playerHandContentHolder.GetChild(i).gameObject;
+            if (cardPool != null) cardPool.ReturnCard(cardObj);
+            else Destroy(cardObj);
+        }
+    }
+
+    private void ClearDiscardPileObjects()
+    {
+        currentDiscardCardView = null;
+        if (discardPileContainer == null) return;
+        for (int i = discardPileContainer.childCount - 1; i >= 0; i--)
+        {
+            Destroy(discardPileContainer.GetChild(i).gameObject);
+        }
+    }
 
     public void UpdatePlayerCardCount(IPlayer player)
     {
-        var profile = PlayerProfiles.Find(p => p.PlayerNamesTexts.text.Equals(player.Name));
-        if (profile != null)
+        if (player == null || PlayerProfiles == null) return;
+        var profile = PlayerProfiles.Find(p => p != null && p.PlayerNamesTexts != null && p.PlayerNamesTexts.text.Equals(player.Name));
+        if (profile != null && profile.PlayerHandTexts != null)
         {
             profile.PlayerHandTexts.text = player.CardsLeft.ToString();
         }
@@ -279,38 +374,58 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    public void UpdatePlayerHandDisplay(IPlayer player, CardType_UNO? penaltyType = null)
+    public void UpdatePlayerHandDisplay(IPlayer player, CardType_UNO? penaltyType = null, Card forcedPlayableCard = null)
     {
         var playerScript = player as HumanPlayer;
-        if (playerScript == null)
+        if (playerScript == null || playerHandContentHolder == null || cardPool == null)
             return;
 
-        // Clear existing cards using pool
-        for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
-        {
-            GameObject cardObj = playerHandContentHolder.transform.GetChild(i).gameObject;
-            cardPool.ReturnCard(cardObj);
-        }
+        ClearPlayerHandObjects();
 
-        // Add current hand cards
+        var deckManager = GameManager.Instance != null ? GameManager.Instance.GetDeckManager() : null;
+
         for (int i = 0; i < playerScript.Hand.Count; i++)
         {
             Card card = playerScript.Hand[i];
-            GameObject cardView = cardPool.GetCard(playerHandContentHolder.transform);
+            GameObject cardView = cardPool.GetCard(playerHandContentHolder);
+            if (cardView == null) continue;
+
             Card_UI cardUI = cardView.GetComponent<Card_UI>();
             if (cardUI != null)
             {
                 cardUI.CardData = card;
-                GameManager.Instance.GetDeckManager().ConfigureCardView(cardView, card);
+                if (deckManager != null) deckManager.ConfigureCardView(cardView, card);
 
-                // Check if card is stackable
-                bool isStackable = penaltyType.HasValue && card.Type == penaltyType.Value;
-                bool isPlayable = playerScript.CanPlayCard(card) || isStackable;
-                cardUI.CoverImageRef.enabled = !isPlayable;
-                cardUI.CardButtonRef.onClick.RemoveAllListeners();
-                if (isPlayable)
+                bool isPlayable;
+                if (penaltyType.HasValue)
                 {
-                    cardUI.CardButtonRef.onClick.AddListener(() => cardUI.OnClickPlayCard());
+                    isPlayable = RuleEngine.CanStackPenalty(card, penaltyType.Value);
+                }
+                else if (forcedPlayableCard != null)
+                {
+                    isPlayable = ReferenceEquals(card, forcedPlayableCard);
+                }
+                else
+                {
+                    isPlayable = playerScript.CanPlayCard(card);
+                }
+
+                if (cardUI.CoverImageRef != null) cardUI.CoverImageRef.enabled = !isPlayable;
+                if (cardUI.CardButtonRef != null)
+                {
+                    cardUI.CardButtonRef.interactable = isPlayable;
+                    cardUI.CardButtonRef.onClick.RemoveAllListeners();
+                    if (isPlayable)
+                    {
+                        cardUI.CardButtonRef.onClick.AddListener(() =>
+                        {
+                            if (cardUI.CardButtonRef.interactable)
+                            {
+                                cardUI.CardButtonRef.interactable = false;
+                                cardUI.OnClickPlayCard();
+                            }
+                        });
+                    }
                 }
             }
         }
@@ -318,77 +433,174 @@ public class UIManager : MonoBehaviour
 
     public void UpdateDiscardPileDisplay(Card topCard)
     {
-        if (topCard == null) return;
+        if (topCard == null || discardPileContainer == null || GameManager.Instance == null) return;
 
-        // Keep a reference to the old card
+        var deckManager = GameManager.Instance.GetDeckManager();
+        if (deckManager == null) return;
+
         GameObject oldCard = currentDiscardCardView;
-        currentDiscardCardView = GameManager.Instance.GetDeckManager().CreateCardView(topCard, discardPileContainer);
+        currentDiscardCardView = deckManager.CreateCardView(topCard, discardPileContainer);
         if (currentDiscardCardView == null)
         {
             Debug.LogError($"[UIManager] Could not create CardView for {topCard.Color} {topCard.Number} {topCard.Type}");
             return;
         }
 
-        // Animate the new one
-        StartCoroutine(PlayDiscardAnimation(currentDiscardCardView));
+        if (discardAnimationCoroutine != null)
+        {
+            StopCoroutine(discardAnimationCoroutine);
+        }
+        discardAnimationCoroutine = StartCoroutine(PlayDiscardAnimation(currentDiscardCardView));
 
-        // Optionally destroy the old one after some delay
         if (oldCard != null)
         {
-            Destroy(oldCard, 1f); // Wait for animation to finish
+            Destroy(oldCard, 1f);
         }
     }
 
     private IEnumerator PlayDiscardAnimation(GameObject cardView)
     {
-        // Example animation - scale from small to normal
+        if (cardView == null) yield break;
+
         cardView.transform.localScale = Vector3.zero;
         float duration = 0.3f;
         float elapsed = 0f;
 
         while (elapsed < duration)
         {
+            if (cardView == null) yield break;
+            elapsed += Time.deltaTime;
             cardView.transform.localScale = Vector3.Lerp(
                 Vector3.zero,
                 Vector3.one,
-                elapsed / duration
+                Mathf.Clamp01(elapsed / duration)
             );
-            elapsed += Time.deltaTime;
-            cardView.transform.localScale = Vector3.one;
             yield return null;
         }
+
+        if (cardView != null)
+        {
+            cardView.transform.localScale = Vector3.one;
+        }
+        discardAnimationCoroutine = null;
+    }
+
+    public bool IsWildColorChooserOpen()
+    {
+        return wildColorChooserPanel != null && wildColorChooserPanel.activeSelf;
     }
 
     public void ShowWildColorChooser(Card card)
     {
-        DisablePlayerHand(); 
+        DisablePlayerHand();
+        SetEndTurnButtonActive(false);
+        SetDrawDeckButtonInteractable(false);
+        HidePenaltyChoicePanel();
         pendingWildCard = card;
-        wildColorChooserPanel.SetActive(true);
+        if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(true);
     }
 
     public void OnWildColorChosen(string chosenColor)
     {
-        wildColorChooserPanel.SetActive(false);
-        var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
-        if (currentPlayer.PlayCard(pendingWildCard))
+        if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(false);
+        if (GameManager.Instance == null || pendingWildCard == null) return;
+
+        var turnManager = GameManager.Instance.GetTurnManager();
+        var currentPlayer = turnManager != null ? turnManager.GetCurrentPlayer() as HumanPlayer : null;
+        if (currentPlayer == null) return;
+
+        Card wildToPlay = pendingWildCard;
+        pendingWildCard = null;
+
+        if (currentPlayer.PlayCard(wildToPlay))
         {
-            GameManager.Instance.ProcessPlayedCard(currentPlayer, pendingWildCard, chosenColor);
-            GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(currentPlayer);
-            GameManager.Instance.GetUIManager().SetHumanPlayerMadeMove(true);
+            currentPlayer.ClearDrawnCardState();
+            SetEndTurnButtonActive(false);
+            HidePenaltyChoicePanel();
+            GameManager.Instance.ProcessPlayedCard(currentPlayer, wildToPlay, chosenColor);
+            SetDrawDeckButtonInteractable(false);
+            DisablePlayerHand();
+            SetHumanPlayerMadeMove(true);
         }
     }
 
     public void OnDrawCardButtonClicked()
     {
-        var currentPlayer = GameManager.Instance.GetTurnManager().GetCurrentPlayer() as HumanPlayer;
+        if (GameManager.Instance == null || !GameManager.Instance.CanHumanDrawCard()) return;
+
+        var currentPlayer = GameManager.Instance.GetTurnManager()?.GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer != null)
         {
             currentPlayer.DrawCardAction();
-            SetHumanPlayerMadeMove(true);
-
-            // Update UI immediately
-            UpdatePlayerHandDisplay(currentPlayer);
         }
+    }
+
+    public void OnEndTurnClicked()
+    {
+        if (Time.timeScale <= 0f || GameManager.Instance == null || HasHumanPlayerMadeMove()) return;
+
+        var currentPlayer = GameManager.Instance.GetTurnManager()?.GetCurrentPlayer() as HumanPlayer;
+        if (currentPlayer == null || !currentPlayer.HasDrawnThisTurn) return;
+
+        currentPlayer.ClearDrawnCardState();
+        SetEndTurnButtonActive(false);
+        SetUnoButtonActive(false);
+        DisablePlayerHand();
+        DisplayDialogue($"{currentPlayer.Name} ended their turn.");
+        SetHumanPlayerMadeMove(true);
+    }
+
+    public void OnAcceptPenaltyClicked()
+    {
+        if (GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        HidePenaltyChoicePanel();
+        DisablePlayerHand();
+        GameManager.Instance.OnHumanAcceptPenalty();
+    }
+
+    public void OnChallengeWildFourClicked()
+    {
+        if (GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        HidePenaltyChoicePanel();
+        DisablePlayerHand();
+        GameManager.Instance.OnHumanChallengeWildFour();
+    }
+
+    public void OnPauseButtonClicked(bool pause)
+    {
+        Time.timeScale = pause ? 0f : 1f;
+        ShowPauseMenu(pause);
+    }
+
+    public void OnPlayAgainClicked()
+    {
+        Time.timeScale = 1f;
+        if (pausePanel != null) pausePanel.enabled = false;
+        if (gameOverPanel != null) gameOverPanel.enabled = false;
+        if (GameplayUIRef != null) GameplayUIRef.enabled = true;
+        if (GameManager.Instance != null) GameManager.Instance.RestartGame();
+    }
+
+    public void OnReturnHomeClicked()
+    {
+        Time.timeScale = 1f;
+        if (GameManager.Instance != null) GameManager.Instance.StopGame();
+        if (pausePanel != null) pausePanel.enabled = false;
+        if (gameOverPanel != null) gameOverPanel.enabled = false;
+        if (GameplayUIRef != null) GameplayUIRef.enabled = false;
+        if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
+        if (MainMenuUIRef != null) MainMenuUIRef.enabled = true;
+        InitializeMenuCards();
+    }
+
+    public void OnExitGameClicked()
+    {
+        Time.timeScale = 1f;
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     #endregion
@@ -398,56 +610,234 @@ public class UIManager : MonoBehaviour
     public void DisablePlayerHand()
     {
         if (playerHandContentHolder == null) return;
-        for (int i = playerHandContentHolder.transform.childCount - 1; i >= 0; i--)
+        for (int i = playerHandContentHolder.childCount - 1; i >= 0; i--)
         {
-            Card_UI card_UI = playerHandContentHolder.transform.GetChild(i).GetComponent<Card_UI>();
+            Card_UI card_UI = playerHandContentHolder.GetChild(i).GetComponent<Card_UI>();
             if (card_UI != null)
             {
-                card_UI.CardButtonRef.onClick.RemoveAllListeners();
-                card_UI.CoverImageRef.enabled = true;
+                if (card_UI.CardButtonRef != null)
+                {
+                    card_UI.CardButtonRef.onClick.RemoveAllListeners();
+                    card_UI.CardButtonRef.interactable = false;
+                }
+                if (card_UI.CoverImageRef != null)
+                {
+                    card_UI.CoverImageRef.enabled = true;
+                }
             }
         }
     }
 
     public void DisplayDialogue(string message)
     {
-        dialogueText.text = message;
+        if (dialogueText != null) dialogueText.text = message;
     }
 
     public void SetUnoButtonActive(bool active)
     {
-        unoButton.gameObject.SetActive(active);
+        if (unoButton != null) unoButton.gameObject.SetActive(active);
+    }
+
+    public void SetEndTurnButtonActive(bool active)
+    {
+        if (endTurnButton != null) endTurnButton.gameObject.SetActive(active);
+    }
+
+    public void SetDrawDeckButtonInteractable(bool interactable)
+    {
+        if (drawDeckButton != null) drawDeckButton.interactable = interactable;
+    }
+
+    public void UpdateActiveColorIndicator(string colorName)
+    {
+        if (activeColorIndicator == null) return;
+
+        switch (colorName)
+        {
+            case "Red":
+                activeColorIndicator.color = new Color(0.89f, 0.22f, 0.21f, 1f);
+                activeColorIndicator.enabled = true;
+                break;
+            case "Blue":
+                activeColorIndicator.color = new Color(0.12f, 0.53f, 0.90f, 1f);
+                activeColorIndicator.enabled = true;
+                break;
+            case "Green":
+                activeColorIndicator.color = new Color(0.26f, 0.63f, 0.28f, 1f);
+                activeColorIndicator.enabled = true;
+                break;
+            case "Yellow":
+                activeColorIndicator.color = new Color(0.99f, 0.85f, 0.21f, 1f);
+                activeColorIndicator.enabled = true;
+                break;
+            default:
+                activeColorIndicator.color = Color.white;
+                activeColorIndicator.enabled = false;
+                break;
+        }
+    }
+
+    public void ShowPenaltyChoicePanel(int penaltyAmount, bool canChallenge, bool canStack)
+    {
+        EnsurePenaltyChoiceUI();
+        if (penaltyChoicePanel == null) return;
+
+        penaltyChoicePanel.SetActive(true);
+
+        if (penaltyPromptText != null)
+        {
+            if (canChallenge && canStack)
+                penaltyPromptText.text = $"Wild +4! Stack a +4, Challenge, or Accept +{penaltyAmount}?";
+            else if (canChallenge)
+                penaltyPromptText.text = $"Wild +4! Challenge or Accept +{penaltyAmount}?";
+            else
+                penaltyPromptText.text = $"Stack a matching card or Accept +{penaltyAmount}?";
+        }
+
+        if (acceptPenaltyButton != null)
+        {
+            acceptPenaltyButton.gameObject.SetActive(true);
+            var btnLabel = acceptPenaltyButton.GetComponentInChildren<TMP_Text>();
+            if (btnLabel != null) btnLabel.text = $"Accept (+{penaltyAmount})";
+        }
+
+        if (challengeWildFourButton != null)
+        {
+            challengeWildFourButton.gameObject.SetActive(canChallenge);
+        }
+    }
+
+    public void HidePenaltyChoicePanel()
+    {
+        if (penaltyChoicePanel != null) penaltyChoicePanel.SetActive(false);
+    }
+
+    private void EnsurePenaltyChoiceUI()
+    {
+        if (penaltyChoicePanel != null)
+        {
+            if (acceptPenaltyButton != null)
+            {
+                acceptPenaltyButton.onClick.RemoveAllListeners();
+                acceptPenaltyButton.onClick.AddListener(OnAcceptPenaltyClicked);
+            }
+            if (challengeWildFourButton != null)
+            {
+                challengeWildFourButton.onClick.RemoveAllListeners();
+                challengeWildFourButton.onClick.AddListener(OnChallengeWildFourClicked);
+            }
+            return;
+        }
+
+        if (GameplayUIRef == null) return;
+
+        // Runtime fallback panel so penalty/challenge flow never fails if scene hooks are not wired yet
+        GameObject panelGO = new GameObject("PenaltyChoicePanel_Fallback", typeof(RectTransform), typeof(Image));
+        panelGO.transform.SetParent(GameplayUIRef.transform, false);
+        RectTransform panelRect = panelGO.GetComponent<RectTransform>();
+        panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+        panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+        panelRect.sizeDelta = new Vector2(520f, 180f);
+        panelRect.anchoredPosition = new Vector2(0f, 90f);
+        Image panelBg = panelGO.GetComponent<Image>();
+        panelBg.color = new Color(0.08f, 0.10f, 0.14f, 0.92f);
+
+        GameObject promptGO = new GameObject("PenaltyPromptText", typeof(RectTransform), typeof(TextMeshProUGUI));
+        promptGO.transform.SetParent(panelGO.transform, false);
+        RectTransform promptRect = promptGO.GetComponent<RectTransform>();
+        promptRect.anchorMin = new Vector2(0.05f, 0.52f);
+        promptRect.anchorMax = new Vector2(0.95f, 0.92f);
+        promptRect.offsetMin = Vector2.zero;
+        promptRect.offsetMax = Vector2.zero;
+        TextMeshProUGUI promptTmp = promptGO.GetComponent<TextMeshProUGUI>();
+        promptTmp.alignment = TextAlignmentOptions.Center;
+        promptTmp.fontSize = 24f;
+        promptTmp.color = Color.white;
+
+        acceptPenaltyButton = CreateFallbackButton(panelGO.transform, "AcceptPenaltyButton", "Accept Penalty",
+            new Vector2(-115f, -35f), new Color(0.80f, 0.24f, 0.24f, 1f));
+        acceptPenaltyButton.onClick.AddListener(OnAcceptPenaltyClicked);
+
+        challengeWildFourButton = CreateFallbackButton(panelGO.transform, "ChallengeWildFourButton", "Challenge +4",
+            new Vector2(115f, -35f), new Color(0.18f, 0.52f, 0.85f, 1f));
+        challengeWildFourButton.onClick.AddListener(OnChallengeWildFourClicked);
+
+        penaltyPromptText = promptTmp;
+        penaltyChoicePanel = panelGO;
+        penaltyChoicePanel.SetActive(false);
+    }
+
+    private Button CreateFallbackButton(Transform parent, string objectName, string label, Vector2 anchoredPos, Color bgColor)
+    {
+        GameObject btnGO = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
+        btnGO.transform.SetParent(parent, false);
+        RectTransform rect = btnGO.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(200f, 54f);
+        rect.anchoredPosition = anchoredPos;
+
+        Image img = btnGO.GetComponent<Image>();
+        img.color = bgColor;
+
+        GameObject textGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        textGO.transform.SetParent(btnGO.transform, false);
+        RectTransform textRect = textGO.GetComponent<RectTransform>();
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+
+        TextMeshProUGUI tmp = textGO.GetComponent<TextMeshProUGUI>();
+        tmp.text = label;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.fontSize = 22f;
+        tmp.color = Color.white;
+
+        return btnGO.GetComponent<Button>();
     }
 
     private void OnUnoClicked()
     {
+        if (GameManager.Instance == null || GameManager.Instance.GetTurnManager() == null) return;
         var player = GameManager.Instance.GetTurnManager().GetCurrentPlayer();
+        if (player == null) return;
         GameManager.Instance.NotifyUnoCalled(player);
-        unoButton.gameObject.SetActive(false);
+        SetUnoButtonActive(false);
     }
 
     public void ShowPauseMenu(bool show)
     {
-        pausePanel.enabled = show;
+        if (pausePanel != null) pausePanel.enabled = show;
     }
 
     public void DisplayGameOver(string winnerName)
     {
-        gameOverPanel.enabled = true;
-        winnerNameText.text = $"{winnerName} wins!";
+        if (gameOverPanel != null) gameOverPanel.enabled = true;
+        if (winnerNameText != null) winnerNameText.text = $"{winnerName} wins!";
     }
 
     public void ShowDirectionIndicator(bool reversed)
     {
+        if (directionIndicator == null) return;
         directionIndicator.sprite = reversed ? reverseDirectionSprite : normalDirectionSprite;
         directionIndicator.gameObject.SetActive(true);
-        StartCoroutine(HideDirectionIndicatorAfterDelay(2f));
+
+        if (directionIndicatorCoroutine != null)
+        {
+            StopCoroutine(directionIndicatorCoroutine);
+        }
+        directionIndicatorCoroutine = StartCoroutine(HideDirectionIndicatorAfterDelay(2f));
     }
 
     private IEnumerator HideDirectionIndicatorAfterDelay(float delay)
     {
         yield return new WaitForSeconds(delay);
-        directionIndicator.gameObject.SetActive(false);
+        if (directionIndicator != null)
+        {
+            directionIndicator.gameObject.SetActive(false);
+        }
+        directionIndicatorCoroutine = null;
     }
 
     #endregion

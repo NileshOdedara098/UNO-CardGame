@@ -6,7 +6,7 @@ public class PlayerManager : MonoBehaviour
 {
     public static class PlayerFactory
     {
-        public static IPlayer CreatePlayer(PlayerType type, string name) 
+        public static IPlayer CreatePlayer(PlayerType type, string name)
         {
             return type switch
             {
@@ -25,24 +25,47 @@ public class PlayerManager : MonoBehaviour
 
     public void InitializePlayers(int numberOfAIPlayers)
     {
+        int clampedAI = Mathf.Clamp(numberOfAIPlayers, 1, 5);
         players.Clear();
+
         // Create Human Player
         players.Add(PlayerFactory.CreatePlayer(PlayerType.Human, "You"));
-        GameManager.Instance.GetUIManager().PlayerProfiles[0].PlayerNamesTexts.text = $"You";
-        GameManager.Instance.GetUIManager().PlayerProfiles[0].PlayerProfileGO.SetActive(true);
 
-        // Create AI Players
-        for (int i = 0; i < numberOfAIPlayers; i++)
+        // Create AI Players (1..5)
+        for (int i = 0; i < clampedAI; i++)
         {
             players.Add(PlayerFactory.CreatePlayer(PlayerType.AI, $"AI Player {i + 1}"));
-            GameManager.Instance.GetUIManager().PlayerProfiles[i + 1].PlayerNamesTexts.text = $"AI Player {i + 1}";
-            GameManager.Instance.GetUIManager().PlayerProfiles[i + 1].PlayerProfileGO.SetActive(true);
         }
+
+        // Update UI profiles: activate 0..clampedAI, deactivate unused slots
+        var uiManager = GameManager.Instance != null ? GameManager.Instance.GetUIManager() : null;
+        if (uiManager != null && uiManager.PlayerProfiles != null)
+        {
+            for (int i = 0; i < uiManager.PlayerProfiles.Count; i++)
+            {
+                var profile = uiManager.PlayerProfiles[i];
+                if (profile == null) continue;
+
+                if (i < players.Count)
+                {
+                    if (profile.PlayerProfileGO != null) profile.PlayerProfileGO.SetActive(true);
+                    if (profile.PlayerNamesTexts != null) profile.PlayerNamesTexts.text = players[i].Name;
+                    if (profile.PlayerHandTexts != null) profile.PlayerHandTexts.text = "0";
+                }
+                else
+                {
+                    if (profile.PlayerProfileGO != null) profile.PlayerProfileGO.SetActive(false);
+                }
+            }
+        }
+
         Debug.Log($"PlayerManager initialized with {players.Count} players.");
     }
 
     public void DealInitialCards(DeckManager deckManager, int cardsPerPlayer = 7)
     {
+        if (deckManager == null) return;
+
         foreach (var player in players)
         {
             for (int i = 0; i < cardsPerPlayer; i++)
@@ -53,7 +76,7 @@ public class PlayerManager : MonoBehaviour
                     player.AddCard(drawnCard);
                 }
             }
-            Debug.Log($"{player.Name} received {player.CardsLeft} cards.");            
+            Debug.Log($"{player.Name} received {player.CardsLeft} cards.");
         }
     }
 }

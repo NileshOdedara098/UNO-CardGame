@@ -9,7 +9,6 @@ public class ColorMatchStrategy : IAiStrategy
 {
     public void ExecuteTurn(AiPlayer aiPlayer)
     {
-        Card topDiscard = GameManager.Instance.GetDeckManager().TopDiscardCard;
         var playableCards = aiPlayer.GetPlayableCards()
             .Where(c => !c.IsWild)
             .ToList();
@@ -30,14 +29,13 @@ public class WildCardStrategy : IAiStrategy
     public void ExecuteTurn(AiPlayer aiPlayer)
     {
         var validWildCards = aiPlayer.Hand
-            .Where(c => c.IsWild && aiPlayer.CanPlayCard(c))
+            .Where(c => c != null && c.IsWild && aiPlayer.CanPlayCard(c))
             .ToList();
-        
+
         if (validWildCards.Count > 0)
         {
             Card wildCard = validWildCards[0];
             aiPlayer.PlayCard(wildCard);
-            GameManager.Instance.SetWildColor(aiPlayer.ChooseMostCommonColor());
         }
         else
         {
@@ -50,8 +48,8 @@ public class StackPenaltyStrategy : IAiStrategy
 {
     public void ExecuteTurn(AiPlayer aiPlayer)
     {
-        var type = GameManager.Instance.pendingPenaltyType;
-        var stackCard = aiPlayer.Hand.FirstOrDefault(c => c.Type == type);
+        var type = GameManager.Instance != null ? GameManager.Instance.pendingPenaltyType : CardType_UNO.Number;
+        var stackCard = aiPlayer.Hand.FirstOrDefault(c => RuleEngine.CanStackPenalty(c, type));
         if (stackCard != null)
         {
             aiPlayer.PlayCard(stackCard);

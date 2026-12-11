@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 public class GameManager : MonoBehaviour
@@ -20,8 +19,23 @@ public class GameManager : MonoBehaviour
     private bool skipNextPlayer = false;
     private Dictionary<IPlayer, bool> unoCalled = new Dictionary<IPlayer, bool>();
 
+    private int lastAiPlayersCount = 1;
+    private Coroutine stateMachineCoroutine;
+
+    // Wild Draw Four bluff & challenge state (5B)
+    private IPlayer lastWildDrawFourPlayer;
+    private bool lastWildDrawFourWasLegal;
+    private bool wildDrawFourChallenged;
+    private bool penaltyChoiceResolved;
+    private bool penaltyChallengeChosen;
+
     public string CurrentColor { get; private set; }
-    public Card TopDiscardCard => deckManager.TopDiscardCard;
+    public Card TopDiscardCard => deckManager != null ? deckManager.TopDiscardCard : null;
+    public int PendingDrawCount => pendingDrawCount;
+    public bool IsMatchActive => currentState != GameState.GameOver;
+    public bool IsPenaltyChoiceOpen { get; private set; }
+    public IPlayer LastWildDrawFourPlayer => lastWildDrawFourPlayer;
+    public bool LastWildDrawFourWasLegal => lastWildDrawFourWasLegal;
 
     // Game State Machine
     private enum GameState
@@ -32,7 +46,7 @@ public class GameManager : MonoBehaviour
         CardEffect,
         GameOver
     }
-    private GameState currentState = GameState.Setup;
+    private GameState currentState = GameState.GameOver;
     private IPlayer currentPlayer;
 
     public DeckManager GetDeckManager() => deckManager;
@@ -57,12 +71,73 @@ public class GameManager : MonoBehaviour
 
     public void StartGame(int aiPlayersCount)
     {
+        StopGame();
+        lastAiPlayersCount = Mathf.Clamp(aiPlayersCount, 1, 5);
         CurrentColor = "";
         uiManager.Initialize();
         deckManager.InitializeDeck();
-        playerManager.InitializePlayers(aiPlayersCount);
+        playerManager.InitializePlayers(lastAiPlayersCount);
         currentState = GameState.Setup;
-        StartCoroutine(StateMachine());
+        stateMachineCoroutine = StartCoroutine(StateMachine());
+    }
+
+    public void RestartGame()
+    {
+        StartGame(lastAiPlayersCount);
+    }
+
+    public void StopGame()
+    {
+        StopAllCoroutines();
+        stateMachineCoroutine = null;
+        currentState = GameState.GameOver;
+        Time.timeScale = 1f;
+
+        pendingDrawCount = 0;
+        pendingPenaltyType = CardType_UNO.Number;
+        skipNextPlayer = false;
+        unoCalled.Clear();
+        lastWildDrawFourPlayer = null;
+        lastWildDrawFourWasLegal = false;
+        wildDrawFourChallenged = false;
+        IsPenaltyChoiceOpen = false;
+        penaltyChoiceResolved = false;
+        penaltyChallengeChosen = false;
+        currentPlayer = null;
+        CurrentColor = "";
+
+        if (deckManager != null) deckManager.ClearPiles();
+        if (uiManager != null) uiManager.ResetGameplayUI();
+    }
+
+    public bool CanHumanDrawCard()
+    {
+        if (currentState != GameState.PlayerTurn) return false;
+        if (Time.timeScale <= 0f) return false;
+        if (pendingDrawCount > 0 || IsPenaltyChoiceOpen) return false;
+        if (currentPlayer is not HumanPlayer human || human.HasDrawnThisTurn) return false;
+        if (uiManager == null || uiManager.HasHumanPlayerMadeMove() || uiManager.IsWildColorChooserOpen()) return false;
+        return true;
+    }
+
+    public void OnHumanAcceptPenalty()
+    {
+        if (!IsPenaltyChoiceOpen) return;
+        penaltyChallengeChosen = false;
+        penaltyChoiceResolved = true;
+    }
+
+    public void OnHumanChallengeWildFour()
+    {
+        if (!IsPenaltyChoiceOpen) return;
+        penaltyChallengeChosen = true;
+        penaltyChoiceResolved = true;
+    }
+
+    public void ResetUnoStatus(IPlayer player)
+    {
+        if (player == null) return;
+        unoCalled[player] = false;
     }
 
     private IEnumerator StateMachine()
@@ -96,24 +171,28 @@ public class GameManager : MonoBehaviour
         Debug.Log("GameFlowManager: Starting game setup.");
         playerManager.DealInitialCards(deckManager);
 
-        // Find valid starting card
+        // Find valid non-wild starting card
         Card firstDiscardCard = null;
         int attempts = 0;
-        int maxAttempts = 100;
+        const int maxAttempts = 100;
 
         while (attempts < maxAttempts)
         {
             firstDiscardCard = deckManager.DrawCard();
-            if (firstDiscardCard != null &&
-                !firstDiscardCard.IsWild)
+            if (firstDiscardCard == null) break;
+
+            if (!firstDiscardCard.IsWild)
             {
                 break;
             }
-            deckManager.DiscardCard(firstDiscardCard); // Recycle invalid cards
+
+            // Return wild card to bottom of deck so discard pile starts cleanly
+            deckManager.Deck.Add(firstDiscardCard);
+            firstDiscardCard = null;
             attempts++;
         }
 
-        if (firstDiscardCard == null || attempts >= maxAttempts)
+        if (firstDiscardCard == null)
         {
             firstDiscardCard = new Card(0, "Red", CardType_UNO.Number);
             Debug.LogWarning("Using fallback starting card");
@@ -122,8 +201,10 @@ public class GameManager : MonoBehaviour
         deckManager.DiscardCard(firstDiscardCard);
         CurrentColor = firstDiscardCard.Color;
         uiManager.UpdateDiscardPileDisplay(firstDiscardCard);
+        uiManager.UpdateActiveColorIndicator(CurrentColor);
 
         // Initialize UNO tracking
+        unoCalled.Clear();
         foreach (var player in playerManager.Players)
         {
             unoCalled[player] = false;
@@ -147,30 +228,42 @@ public class GameManager : MonoBehaviour
         if (skipNextPlayer)
         {
             Debug.Log($"{currentPlayer.Name} is skipped this turn.");
+            uiManager.DisplayDialogue($"{currentPlayer.Name} is skipped!");
             skipNextPlayer = false;
             turnManager.NextTurn();
             yield return new WaitForSeconds(0.5f);
             currentState = GameState.PlayerTurn;
+            yield break;
         }
 
         uiManager.DisplayDialogue($"It's {currentPlayer.Name}'s turn!");
-        uiManager.SetUnoButtonActive(false);
+        uiManager.UpdateActiveColorIndicator(CurrentColor);
+        uiManager.SetEndTurnButtonActive(false);
+        uiManager.HidePenaltyChoicePanel();
 
-        // AI strategy
-        if (currentPlayer is AiPlayer aiPlayer)
+        // Human vs AI turn setup
+        if (currentPlayer is HumanPlayer human)
         {
-            aiPlayer.currentStrategy = aiPlayer.GetBestStrategy();
-        }
-
-        // Human player UI setup
-        if (currentPlayer is HumanPlayer)
-        {
+            human.ResetTurnState();
             uiManager.SetHumanPlayerMadeMove(false);
-            uiManager.UpdatePlayerHandDisplay(currentPlayer, pendingDrawCount > 0 ? pendingPenaltyType : null);
-            bool hasPlayableCards = currentPlayer.GetPlayableCards().Any();            
+            uiManager.UpdatePlayerHandDisplay(human);
+            uiManager.SetDrawDeckButtonInteractable(pendingDrawCount == 0);
+
+            if (human.CardsLeft >= 2)
+            {
+                unoCalled[human] = false;
+                bool showPreCallUno = human.CardsLeft == 2 && human.GetPlayableCards().Count > 0;
+                uiManager.SetUnoButtonActive(showPreCallUno);
+            }
+            else
+            {
+                uiManager.SetUnoButtonActive(false);
+            }
         }
         else
         {
+            uiManager.SetUnoButtonActive(false);
+            uiManager.SetDrawDeckButtonInteractable(false);
             uiManager.DisablePlayerHand();
         }
 
@@ -179,90 +272,322 @@ public class GameManager : MonoBehaviour
         // Wait for player action
         if (currentPlayer is HumanPlayer)
         {
-            Debug.Log("Waiting for human player input...");
             while (!uiManager.HasHumanPlayerMadeMove())
             {
+                if (currentState == GameState.GameOver) yield break;
                 yield return null;
             }
         }
-        else if (currentPlayer is AiPlayer)
+        else if (currentPlayer is AiPlayer ai)
         {
-            yield return new WaitForSeconds(1f);
+            while (!ai.HasCompletedTurn)
+            {
+                if (currentState == GameState.GameOver) yield break;
+                yield return null;
+            }
         }
 
-        // Centralized UNO check after player's move
-        CheckUno(currentPlayer);
-
-        if (currentPlayer.CardsLeft == 2 && currentPlayer is HumanPlayer)
-        {
-            uiManager.SetUnoButtonActive(true);
-            unoCalled[currentPlayer] = false;
-        }
+        uiManager.DisablePlayerHand();
+        uiManager.SetDrawDeckButtonInteractable(false);
+        uiManager.SetEndTurnButtonActive(false);
 
         // Check win condition
-        if (currentPlayer.CardsLeft == 0)
+        if (currentState == GameState.GameOver || currentPlayer.CardsLeft == 0)
         {
-            Debug.Log($"{currentPlayer.Name} has won the game!");
             HandlePlayerVictory(currentPlayer);
             yield break;
         }
 
-        // Move to process card effects (skip, reverse, stacking, etc.)
+        // Human-only UNO check (4B)
+        if (currentPlayer is HumanPlayer)
+        {
+            yield return StartCoroutine(CheckHumanUnoAfterPlay(currentPlayer));
+        }
+
         currentState = GameState.CardEffect;
+    }
+
+    private IEnumerator CheckHumanUnoAfterPlay(IPlayer player)
+    {
+        if (player is not HumanPlayer || player.CardsLeft != 1)
+        {
+            uiManager.SetUnoButtonActive(false);
+            yield break;
+        }
+
+        if (unoCalled.TryGetValue(player, out bool alreadyCalled) && alreadyCalled)
+        {
+            uiManager.SetUnoButtonActive(false);
+            yield break;
+        }
+
+        // 1.5s grace window with UNO button active after playing down to 1 card
+        uiManager.SetUnoButtonActive(true);
+        const float graceWindow = 1.5f;
+        float elapsed = 0f;
+
+        while (elapsed < graceWindow)
+        {
+            if (currentState == GameState.GameOver) yield break;
+            if (unoCalled.TryGetValue(player, out bool calledNow) && calledNow)
+            {
+                uiManager.SetUnoButtonActive(false);
+                yield break;
+            }
+
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+
+        uiManager.SetUnoButtonActive(false);
+
+        if (!unoCalled.TryGetValue(player, out bool finalCalled) || !finalCalled)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                Card drawn = deckManager.DrawCard();
+                if (drawn != null) player.AddCard(drawn);
+            }
+            uiManager.DisplayDialogue($"{player.Name} forgot to call UNO! +2 penalty");
+            uiManager.UpdatePlayerCardCount(player);
+            uiManager.UpdatePlayerHandDisplay(player);
+            uiManager.DisablePlayerHand();
+            yield return new WaitForSeconds(0.5f);
+        }
     }
 
     private IEnumerator HandlePenalty()
     {
         IPlayer penaltyPlayer = turnManager.GetCurrentPlayer();
+        if (penaltyPlayer == null)
+        {
+            currentState = GameState.GameOver;
+            yield break;
+        }
+
+        currentPlayer = penaltyPlayer;
         bool canStack = penaltyPlayer.HasStackableCard(pendingPenaltyType);
+        bool canChallenge = pendingPenaltyType == CardType_UNO.Wild_DrawFour &&
+                            !wildDrawFourChallenged &&
+                            lastWildDrawFourPlayer != null &&
+                            !ReferenceEquals(lastWildDrawFourPlayer, penaltyPlayer);
 
-        if (canStack)
+        if (penaltyPlayer is AiPlayer ai)
         {
-            if (penaltyPlayer is AiPlayer ai)
+            uiManager.DisablePlayerHand();
+            uiManager.SetDrawDeckButtonInteractable(false);
+            uiManager.DisplayDialogue($"{ai.Name} faces a +{pendingDrawCount} penalty...");
+            yield return new WaitForSeconds(0.6f);
+
+            if (canStack)
             {
-                Card stackCard = ai.Hand.First(c => c.Type == pendingPenaltyType);
-                ai.PlayCard(stackCard);                          
+                Card stackCard = null;
+                foreach (var c in ai.Hand)
+                {
+                    if (RuleEngine.CanStackPenalty(c, pendingPenaltyType))
+                    {
+                        stackCard = c;
+                        break;
+                    }
+                }
+
+                if (stackCard != null)
+                {
+                    ai.PlayCard(stackCard);
+                    if (currentState == GameState.GameOver || ai.CardsLeft == 0)
+                    {
+                        HandlePlayerVictory(ai);
+                        yield break;
+                    }
+                    currentState = GameState.CardEffect;
+                    yield break;
+                }
+            }
+
+            if (canChallenge && ShouldAiChallengeWildDrawFour(lastWildDrawFourPlayer))
+            {
+                ResolveWildDrawFourChallenge(ai);
+                yield return new WaitForSeconds(0.6f);
+                yield break;
+            }
+
+            ApplyPendingPenaltyDraws(ai);
+            yield return new WaitForSeconds(0.4f);
+            currentState = GameState.CardEffect;
+            yield break;
+        }
+
+        if (penaltyPlayer is HumanPlayer human)
+        {
+            uiManager.SetDrawDeckButtonInteractable(false);
+            uiManager.SetEndTurnButtonActive(false);
+
+            if (!canStack && !canChallenge)
+            {
+                ApplyPendingPenaltyDraws(human);
+                uiManager.UpdatePlayerHandDisplay(human);
+                uiManager.DisablePlayerHand();
+                yield return new WaitForSeconds(0.5f);
                 currentState = GameState.CardEffect;
                 yield break;
             }
-            else if (penaltyPlayer is HumanPlayer human)
+
+            human.ResetTurnState();
+            uiManager.SetHumanPlayerMadeMove(false);
+            IsPenaltyChoiceOpen = true;
+            penaltyChoiceResolved = false;
+            penaltyChallengeChosen = false;
+
+            if (canStack)
             {
-                GameManager.Instance.GetUIManager().UpdatePlayerHandDisplay(penaltyPlayer, pendingPenaltyType);
-                uiManager.DisplayDialogue($"Play a {pendingPenaltyType} to stack!");
-                yield return new WaitUntil(() => uiManager.HasHumanPlayerMadeMove());
+                uiManager.UpdatePlayerHandDisplay(human, pendingPenaltyType);
+                if (human.CardsLeft >= 2)
+                {
+                    unoCalled[human] = false;
+                    uiManager.SetUnoButtonActive(human.CardsLeft == 2);
+                }
+            }
+            else
+            {
+                uiManager.DisablePlayerHand();
+            }
+
+            uiManager.ShowPenaltyChoicePanel(pendingDrawCount, canChallenge, canStack);
+            uiManager.DisplayDialogue(canChallenge
+                ? $"Wild +4! Challenge, stack, or accept +{pendingDrawCount}."
+                : $"Play a {pendingPenaltyType} to stack or accept +{pendingDrawCount}.");
+
+            while (!uiManager.HasHumanPlayerMadeMove() && !penaltyChoiceResolved)
+            {
+                if (currentState == GameState.GameOver) yield break;
+                yield return null;
+            }
+
+            IsPenaltyChoiceOpen = false;
+            uiManager.HidePenaltyChoicePanel();
+            uiManager.SetUnoButtonActive(false);
+            uiManager.DisablePlayerHand();
+            uiManager.SetDrawDeckButtonInteractable(false);
+
+            if (uiManager.HasHumanPlayerMadeMove() && !penaltyChoiceResolved)
+            {
+                if (currentState == GameState.GameOver || human.CardsLeft == 0)
+                {
+                    HandlePlayerVictory(human);
+                    yield break;
+                }
+                yield return StartCoroutine(CheckHumanUnoAfterPlay(human));
                 currentState = GameState.CardEffect;
                 yield break;
             }
-        }
-        else
-        {
-            penaltyPlayer = turnManager.GetNextPlayer();
+
+            if (penaltyChallengeChosen && canChallenge)
+            {
+                ResolveWildDrawFourChallenge(human);
+                yield return new WaitForSeconds(0.6f);
+                yield break;
+            }
+
+            ApplyPendingPenaltyDraws(human);
+            uiManager.UpdatePlayerHandDisplay(human);
+            uiManager.DisablePlayerHand();
+            yield return new WaitForSeconds(0.4f);
+            currentState = GameState.CardEffect;
+            yield break;
         }
 
-        // If no stack, apply penalty and advance turn
-        uiManager.DisplayDialogue($"{penaltyPlayer.Name} draws {pendingDrawCount} cards!");
-        for (int i = 0; i < pendingDrawCount; i++)
+        // Fallback safety for custom IPlayer types
+        ApplyPendingPenaltyDraws(penaltyPlayer);
+        currentState = GameState.CardEffect;
+    }
+
+    private void ApplyPendingPenaltyDraws(IPlayer target)
+    {
+        if (target == null) return;
+
+        int drawTotal = pendingDrawCount;
+        uiManager.DisplayDialogue($"{target.Name} draws {drawTotal} cards!");
+        for (int i = 0; i < drawTotal; i++)
         {
-            var drawn = deckManager.DrawCard();
-            if (drawn != null) penaltyPlayer.AddCard(drawn);
+            Card drawn = deckManager.DrawCard();
+            if (drawn != null) target.AddCard(drawn);
         }
-        yield return new WaitForSeconds(0.2f);
 
         pendingDrawCount = 0;
         pendingPenaltyType = CardType_UNO.Number;
-        currentState = GameState.CardEffect;
+        lastWildDrawFourPlayer = null;
+        wildDrawFourChallenged = false;
+    }
+
+    private bool ShouldAiChallengeWildDrawFour(IPlayer bluffer)
+    {
+        float probability = (bluffer != null && bluffer.CardsLeft <= 2) ? 0.50f : 0.30f;
+        return Random.value < probability;
+    }
+
+    private void ResolveWildDrawFourChallenge(IPlayer challenger)
+    {
+        if (challenger == null || lastWildDrawFourPlayer == null)
+        {
+            ApplyPendingPenaltyDraws(challenger);
+            currentState = GameState.CardEffect;
+            return;
+        }
+
+        var outcome = RuleEngine.ResolveWildDrawFourChallenge(lastWildDrawFourWasLegal, pendingDrawCount);
+
+        if (outcome.challengerKeepsTurn)
+        {
+            for (int i = 0; i < outcome.blufferDrawCount; i++)
+            {
+                Card drawn = deckManager.DrawCard();
+                if (drawn != null) lastWildDrawFourPlayer.AddCard(drawn);
+            }
+            if (lastWildDrawFourPlayer is HumanPlayer)
+            {
+                uiManager.UpdatePlayerHandDisplay(lastWildDrawFourPlayer);
+                uiManager.DisablePlayerHand();
+            }
+            uiManager.DisplayDialogue(
+                $"{challenger.Name} won the challenge! {lastWildDrawFourPlayer.Name} draws {outcome.blufferDrawCount}!");
+        }
+        else
+        {
+            for (int i = 0; i < outcome.challengerDrawCount; i++)
+            {
+                Card drawn = deckManager.DrawCard();
+                if (drawn != null) challenger.AddCard(drawn);
+            }
+            if (challenger is HumanPlayer)
+            {
+                uiManager.UpdatePlayerHandDisplay(challenger);
+                uiManager.DisablePlayerHand();
+            }
+            uiManager.DisplayDialogue(
+                $"{challenger.Name} lost the challenge! {challenger.Name} draws {outcome.challengerDrawCount}!");
+        }
+
+        pendingDrawCount = 0;
+        pendingPenaltyType = CardType_UNO.Number;
+        wildDrawFourChallenged = true;
+        lastWildDrawFourPlayer = null;
+
+        currentState = outcome.challengerKeepsTurn ? GameState.PlayerTurn : GameState.CardEffect;
     }
 
     private IEnumerator ProcessCardEffects()
     {
-        // Only move to PenaltyProcessing if there's a pending penalty
+        if (currentState == GameState.GameOver) yield break;
+
+        // Turn Order Fix (3B): Advance to victim BEFORE transitioning to PenaltyProcessing
         if (pendingDrawCount > 0)
         {
+            turnManager.NextTurn();
+            yield return new WaitForSeconds(0.5f);
             currentState = GameState.PenaltyProcessing;
             yield break;
         }
-        
-        // Handle skip, reverse, etc., then advance turn
+
         turnManager.NextTurn();
         yield return new WaitForSeconds(0.5f);
         currentState = GameState.PlayerTurn;
@@ -270,28 +595,55 @@ public class GameManager : MonoBehaviour
 
     public void ProcessPlayedCard(IPlayer player, Card card, string chosenColor)
     {
+        if (player == null || card == null) return;
+
+        // Capture Wild Draw Four legality BEFORE updating CurrentColor or DiscardPile (5B)
+        if (card.Type == CardType_UNO.Wild_DrawFour)
+        {
+            lastWildDrawFourPlayer = player;
+            lastWildDrawFourWasLegal = RuleEngine.IsValidWildDrawFour(player, TopDiscardCard, CurrentColor);
+            wildDrawFourChallenged = false;
+        }
+
         CurrentColor = chosenColor;
         string cardType = card.Type == CardType_UNO.Number ? $"{card.Color} {card.Number}" : $"{card.Color} {card.Type}";
         uiManager.DisplayDialogue($"{player.Name} played {cardType}");
         deckManager.DiscardCard(card);
         uiManager.UpdateDiscardPileDisplay(card);
+        uiManager.UpdateActiveColorIndicator(CurrentColor);
         ApplyCardEffect(player, card);
 
-        if (player is HumanPlayer)
-            uiManager.UpdatePlayerHandDisplay(currentPlayer);        
+        // AI automatically calls UNO when playing down to 1 card (4B)
+        if (player is AiPlayer && player.CardsLeft == 1)
+        {
+            NotifyUnoCalled(player);
+        }
 
-        // --- Victory Detection ---
+        if (player is HumanPlayer)
+        {
+            uiManager.UpdatePlayerHandDisplay(player);
+            uiManager.DisablePlayerHand();
+        }
+
         if (player.CardsLeft == 0)
         {
             HandlePlayerVictory(player);
-            return; // Stop further game logic
         }
     }
 
     private void HandlePlayerVictory(IPlayer winner)
     {
-        uiManager.DisplayGameOver(currentPlayer.Name);
+        if (currentState == GameState.GameOver) return;
         currentState = GameState.GameOver;
+        StopAllCoroutines();
+        stateMachineCoroutine = null;
+
+        string winnerName = winner != null ? winner.Name : "Player";
+        uiManager.SetUnoButtonActive(false);
+        uiManager.SetEndTurnButtonActive(false);
+        uiManager.SetDrawDeckButtonInteractable(false);
+        uiManager.HidePenaltyChoicePanel();
+        uiManager.DisplayGameOver(winnerName);
     }
 
     private void ApplyCardEffect(IPlayer player, Card card)
@@ -304,12 +656,19 @@ public class GameManager : MonoBehaviour
                 break;
 
             case CardType_UNO.Reverse:
-                uiManager.DisplayDialogue($"{player.Name} reversed direction!");
-                ReverseGameDirection();
+                if (playerManager.Players.Count == 2)
+                {
+                    skipNextPlayer = true; // Acts as skip in 2-player
+                    uiManager.DisplayDialogue($"{player.Name} skipped next player!");
+                }
+                else
+                {
+                    ReverseGameDirection();
+                    uiManager.DisplayDialogue($"{player.Name} reversed direction!");
+                }
                 break;
 
             case CardType_UNO.DrawTwo:
-                // Only allow stacking DrawTwo on DrawTwo
                 if (pendingPenaltyType == CardType_UNO.DrawTwo)
                 {
                     pendingDrawCount += 2;
@@ -327,7 +686,6 @@ public class GameManager : MonoBehaviour
                 break;
 
             case CardType_UNO.Wild_DrawFour:
-                // Only allow stacking Wild_DrawFour on Wild_DrawFour
                 if (pendingPenaltyType == CardType_UNO.Wild_DrawFour)
                 {
                     pendingDrawCount += 4;
@@ -337,34 +695,16 @@ public class GameManager : MonoBehaviour
                     pendingDrawCount = 4;
                     pendingPenaltyType = CardType_UNO.Wild_DrawFour;
                 }
-                uiManager.DisplayDialogue($"{player.Name} added +4 cards to draw pile!");
+                uiManager.DisplayDialogue($"{player.Name} chose {CurrentColor} (+4)!");
                 break;
         }
     }
 
     public void NotifyUnoCalled(IPlayer player)
     {
-        if (unoCalled.ContainsKey(player))
-        {
-            unoCalled[player] = true;
-            uiManager.DisplayDialogue($"{player.Name} called UNO!");
-        }
-    }
-
-    private void CheckUno(IPlayer player)
-    {
-        if (player.CardsLeft != 2) return;
-
-        if (!unoCalled.ContainsKey(player) || !unoCalled[player])
-        {
-            for (int i = 0; i < 2; i++)
-            {
-                Card drawn = deckManager.DrawCard();
-                if (drawn != null) player.AddCard(drawn);
-            }
-            uiManager.DisplayDialogue($"{player.Name} forgot to call UNO! +2 penalty");
-            uiManager.UpdatePlayerCardCount(player);
-        }
+        if (player == null) return;
+        unoCalled[player] = true;
+        uiManager.DisplayDialogue($"{player.Name} called UNO!");
     }
 
     public void ReverseGameDirection()
@@ -376,9 +716,9 @@ public class GameManager : MonoBehaviour
     public void SetWildColor(string color)
     {
         CurrentColor = color;
+        uiManager.UpdateActiveColorIndicator(CurrentColor);
         uiManager.DisplayDialogue($"Wild color set to {color}!");
     }
 
     #endregion
-
 }

@@ -6,30 +6,51 @@ using System;
 public class AiPlayer : PlayerBase
 {
     internal IAiStrategy currentStrategy;
+    public bool HasCompletedTurn { get; private set; }
 
     public AiPlayer(string playerName) : base(playerName) { }
 
     public override void TakeTurn()
     {
+        HasCompletedTurn = false;
         currentStrategy = GetBestStrategy();
-        Action executeAction = () => currentStrategy.ExecuteTurn(this);
-        GameManager.Instance.StartCoroutine(DelayedExecution(1.5f, executeAction));
+
+        if (GameManager.Instance == null)
+        {
+            currentStrategy?.ExecuteTurn(this);
+            HasCompletedTurn = true;
+            return;
+        }
+
+        Action executeAction = () =>
+        {
+            if (GameManager.Instance != null && GameManager.Instance.IsMatchActive)
+            {
+                currentStrategy?.ExecuteTurn(this);
+            }
+            HasCompletedTurn = true;
+        };
+
+        GameManager.Instance.StartCoroutine(DelayedExecution(1.0f, executeAction));
     }
 
     private IEnumerator DelayedExecution(float delay, Action action)
     {
         yield return new WaitForSeconds(delay);
-        action.Invoke();
+        action?.Invoke();
     }
 
     internal IAiStrategy GetBestStrategy()
     {
-        var topDiscard = GameManager.Instance.GetDeckManager().TopDiscardCard;
-        var penaltyType = GameManager.Instance.pendingPenaltyType;
-        if (penaltyType != CardType_UNO.Number &&
-            ((IPlayer)this).HasStackableCard(penaltyType))
+        if (GameManager.Instance != null)
         {
-            return new StackPenaltyStrategy();
+            var penaltyType = GameManager.Instance.pendingPenaltyType;
+            if (GameManager.Instance.PendingDrawCount > 0 &&
+                penaltyType != CardType_UNO.Number &&
+                HasStackableCard(penaltyType))
+            {
+                return new StackPenaltyStrategy();
+            }
         }
 
         var playableCards = Hand.Where(c => CanPlayCard(c)).ToList();
@@ -45,59 +66,62 @@ public class AiPlayer : PlayerBase
 
     public string ChooseMostCommonColor()
     {
-        var colorCounts = Hand
-            .GroupBy(c => c.IsWild ? "Wild" : c.Color)
-            .Select(g => new
-            {
-                Color = g.Key,
-                Count = g.Key == "Wild" ? g.Count() / 2 : g.Count()
-            })
+        var topColor = Hand
+            .Where(c => c != null && !c.IsWild && !string.IsNullOrEmpty(c.Color))
+            .GroupBy(c => c.Color)
+            .Select(g => new { Color = g.Key, Count = g.Count() })
             .OrderByDescending(x => x.Count)
-            .ToList();
+            .FirstOrDefault();
 
-        var nonWild = colorCounts.FirstOrDefault(x => x.Color != "Wild");
-        return nonWild?.Color ?? "Red";
+        return topColor?.Color ?? "Red";
     }
 
     public void PlayCard(Card card)
     {
-        if (!CanPlayCard(card))
+        if (card == null) return;
+
+        bool isStackPlay = GameManager.Instance != null &&
+                           GameManager.Instance.PendingDrawCount > 0 &&
+                           RuleEngine.CanStackPenalty(card, GameManager.Instance.pendingPenaltyType);
+
+        if (!isStackPlay && !CanPlayCard(card))
         {
             Debug.LogWarning($"{Name} tried to play invalid card: {card.Color} {card.Number}");
             DrawCard();
             return;
         }
 
-        if (card.Type == CardType_UNO.Wild_DrawFour &&
-            !RuleEngine.IsValidWildDrawFour(this, GameManager.Instance.TopDiscardCard, GameManager.Instance.CurrentColor))
-        {
-            Debug.LogWarning("AI attempted invalid +4");
-            DrawCard();
-            return;
-        }
-
         if (base.PlayCard(card))
         {
-            if (card.IsWild)
-            {
-                string chosenColor = ChooseMostCommonColor();
-                GameManager.Instance.ProcessPlayedCard(this, card, chosenColor);
-            }
-            else
-            {
-                GameManager.Instance.ProcessPlayedCard(this, card, card.Color);
-            }
+            if (GameManager.Instance == null) return;
+
+            string chosenColor = card.IsWild ? ChooseMostCommonColor() : card.Color;
+            GameManager.Instance.ProcessPlayedCard(this, card, chosenColor);
         }
     }
 
     public void DrawCard()
     {
-        Card drawnCard = GameManager.Instance.GetDeckManager().DrawCard();
+        if (GameManager.Instance == null) return;
+
+        var deck = GameManager.Instance.GetDeckManager();
+        var ui = GameManager.Instance.GetUIManager();
+        if (deck == null) return;
+
+        Card drawnCard = deck.DrawCard();
         if (drawnCard != null)
         {
             AddCard(drawnCard);
-            GameManager.Instance.GetUIManager().DisplayDialogue($"{Name} drew a card");
-            GameManager.Instance.GetUIManager().UpdatePlayerCardCount(this);
+            ui?.DisplayDialogue($"{Name} drew a card");
+
+            if (CanPlayCard(drawnCard))
+            {
+                PlayCard(drawnCard);
+            }
+        }
+        else
+        {
+            ui?.DisplayDialogue($"{Name} has no cards to draw.");
         }
     }
 }
