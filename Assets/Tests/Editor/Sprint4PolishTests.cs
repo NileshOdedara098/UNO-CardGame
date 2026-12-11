@@ -449,6 +449,58 @@ namespace UNOCardGame.Tests.EditMode
             Assert.AreEqual("SFX: ON", muteText.text);
         }
 
+        [Test]
+        public void CardPool_ResetsMutatedRectTransformCoverAndButton_OnReuse()
+        {
+            var cardPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Card.prefab");
+            Assert.IsNotNull(cardPrefab);
+
+            var parentGo = new GameObject("TestPoolParent", typeof(RectTransform));
+            createdObjects.Add(parentGo);
+
+            var poolType = typeof(UIManager).GetNestedType("CardPool", BindingFlags.NonPublic);
+            Assert.IsNotNull(poolType);
+            object pool = Activator.CreateInstance(poolType, cardPrefab, 1);
+
+            var getCard = poolType.GetMethod("GetCard", BindingFlags.Instance | BindingFlags.Public);
+            var returnCard = poolType.GetMethod("ReturnCard", BindingFlags.Instance | BindingFlags.Public);
+
+            var cardObj = (GameObject)getCard.Invoke(pool, new object[] { parentGo.transform });
+            createdObjects.Add(cardObj);
+
+            // Simulate HorizontalLayoutGroup + unplayable gameplay state mutations
+            var rt = cardObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(50f, 50f);
+            rt.anchoredPosition = new Vector2(123f, -45f);
+
+            var cardUi = cardObj.GetComponent<Card_UI>();
+            cardUi.CoverImageRef.enabled = true;
+            cardUi.CardButtonRef.interactable = false;
+            cardUi.CardButtonRef.enabled = false;
+            cardUi.CardButtonRef.onClick.AddListener(() => { });
+
+            returnCard.Invoke(pool, new object[] { cardObj });
+            var reused = (GameObject)getCard.Invoke(pool, new object[] { parentGo.transform });
+            Assert.AreSame(cardObj, reused);
+
+            var reusedRt = reused.GetComponent<RectTransform>();
+            var prefabRt = cardPrefab.GetComponent<RectTransform>();
+            Assert.AreEqual(prefabRt.anchorMin, reusedRt.anchorMin);
+            Assert.AreEqual(prefabRt.anchorMax, reusedRt.anchorMax);
+            Assert.AreEqual(prefabRt.pivot, reusedRt.pivot);
+            Assert.AreEqual(prefabRt.sizeDelta, reusedRt.sizeDelta);
+            Assert.AreEqual(Vector2.zero, reusedRt.anchoredPosition);
+
+            var reusedUi = reused.GetComponent<Card_UI>();
+            Assert.IsNull(reusedUi.CardData);
+            Assert.IsFalse(reusedUi.CoverImageRef.enabled);
+            Assert.IsTrue(reusedUi.CardButtonRef.enabled);
+            Assert.IsTrue(reusedUi.CardButtonRef.interactable);
+        }
+
         #endregion
     }
 }

@@ -104,11 +104,23 @@ public class UIManager : MonoBehaviour
     {
         private Queue<GameObject> pool = new Queue<GameObject>();
         private GameObject prefab;
+        private Vector2 templateAnchorMin = new Vector2(0.5f, 0.5f);
+        private Vector2 templateAnchorMax = new Vector2(0.5f, 0.5f);
+        private Vector2 templatePivot = new Vector2(0.5f, 0.5f);
+        private Vector2 templateSizeDelta = new Vector2(200f, 300f);
 
         public CardPool(GameObject cardPrefab, int initialSize)
         {
             prefab = cardPrefab;
             if (prefab == null) return;
+            RectTransform rt = prefab.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                templateAnchorMin = rt.anchorMin;
+                templateAnchorMax = rt.anchorMax;
+                templatePivot = rt.pivot;
+                templateSizeDelta = rt.sizeDelta;
+            }
             for (int i = 0; i < initialSize; i++)
             {
                 GameObject card = Instantiate(prefab);
@@ -125,7 +137,7 @@ public class UIManager : MonoBehaviour
 
             GameObject card = pool.Dequeue();
             card.transform.SetParent(parent, false);
-            card.transform.localScale = Vector3.one;
+            ResetCardState(card);
             card.SetActive(true);
             return card;
         }
@@ -133,9 +145,38 @@ public class UIManager : MonoBehaviour
         public void ReturnCard(GameObject card)
         {
             if (card == null) return;
+            ResetCardState(card);
             card.SetActive(false);
-            card.transform.SetParent(null);
+            card.transform.SetParent(null, false);
             pool.Enqueue(card);
+        }
+
+        private void ResetCardState(GameObject card)
+        {
+            RectTransform rt = card.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                rt.anchorMin = templateAnchorMin;
+                rt.anchorMax = templateAnchorMax;
+                rt.pivot = templatePivot;
+                rt.sizeDelta = templateSizeDelta;
+                rt.anchoredPosition = Vector2.zero;
+                rt.localScale = Vector3.one;
+                rt.localRotation = Quaternion.identity;
+            }
+
+            Card_UI cardUI = card.GetComponent<Card_UI>();
+            if (cardUI != null)
+            {
+                cardUI.CardData = null;
+                if (cardUI.CoverImageRef != null) cardUI.CoverImageRef.enabled = false;
+                if (cardUI.CardButtonRef != null)
+                {
+                    cardUI.CardButtonRef.onClick.RemoveAllListeners();
+                    cardUI.CardButtonRef.enabled = true;
+                    cardUI.CardButtonRef.interactable = true;
+                }
+            }
         }
 
         private void ExpandPool(int count)
@@ -202,18 +243,31 @@ public class UIManager : MonoBehaviour
         // Create sample card using pool
         GameObject sampleCardObj = cardPool.GetCard(canvasTransform);
         DeckManager deckManager = GameManager.Instance.GetDeckManager();
-        if (sampleCardObj == null || deckManager == null) return;
+        if (sampleCardObj == null || deckManager == null)
+        {
+            if (sampleCardObj != null) cardPool.ReturnCard(sampleCardObj);
+            return;
+        }
 
         deckManager.ConfigureCardView(sampleCardObj, tempCards[0]);
 
         // Measure card width
         RectTransform sampleCard = sampleCardObj.GetComponent<RectTransform>();
         LayoutRebuilder.ForceRebuildLayoutImmediate(sampleCard);
-        cardWidth = sampleCard.rect.width;
+        cardWidth = sampleCard.rect.width > 1f ? sampleCard.rect.width : 200f;
         cardPool.ReturnCard(sampleCardObj);
 
+        LayoutRebuilder.ForceRebuildLayoutImmediate(canvasTransform);
+        float containerWidth = canvasTransform.rect.width > 1f ? canvasTransform.rect.width : 1920f;
+
         // Calculate positions
-        scrollStartX = -canvasTransform.rect.width / 2 + cardWidth / 2;
+        scrollStartX = -containerWidth / 2f + cardWidth / 2f;
+
+        // Keep decorative scroller behind menu Logo/Play/Exit buttons
+        if (MainMenuUIRef != null && canvasTransform.parent == MainMenuUIRef.transform && MainMenuUIRef.transform.childCount > 1)
+        {
+            canvasTransform.SetSiblingIndex(1);
+        }
 
         // Create visible cards using pool
         for (int i = 0; i < Mathf.Min(minAmountOfCard, tempCards.Count); i++)
@@ -221,6 +275,18 @@ public class UIManager : MonoBehaviour
             GameObject cardView = cardPool.GetCard(canvasTransform);
             if (cardView == null) continue;
             deckManager.ConfigureCardView(cardView, tempCards[i]);
+
+            Card_UI cardUI = cardView.GetComponent<Card_UI>();
+            if (cardUI != null)
+            {
+                if (cardUI.CoverImageRef != null) cardUI.CoverImageRef.enabled = false;
+                if (cardUI.CardButtonRef != null)
+                {
+                    cardUI.CardButtonRef.onClick.RemoveAllListeners();
+                    cardUI.CardButtonRef.enabled = false;
+                }
+            }
+
             RectTransform cardRect = cardView.GetComponent<RectTransform>();
 
             if (cardRect != null)
@@ -315,6 +381,7 @@ public class UIManager : MonoBehaviour
         PlayUiClick();
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
         if (MainMenuUIRef != null) MainMenuUIRef.enabled = true;
+        Canvas.ForceUpdateCanvases();
         InitializeMenuCards();
     }
 
@@ -799,6 +866,7 @@ public class UIManager : MonoBehaviour
         if (GameplayUIRef != null) GameplayUIRef.enabled = false;
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
         if (MainMenuUIRef != null) MainMenuUIRef.enabled = true;
+        Canvas.ForceUpdateCanvases();
         InitializeMenuCards();
     }
 
