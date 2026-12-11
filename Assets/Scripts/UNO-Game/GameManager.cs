@@ -13,6 +13,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] private PlayerManager playerManager;
     [SerializeField] private TurnManager turnManager;
     [SerializeField] private CardDatabase cardDatabase;
+    [SerializeField] private AudioManager audioManager;
 
     [Header("Sprint 3 Match Settings")]
     [SerializeField] private int targetWinScore = 500;
@@ -72,6 +73,18 @@ public class GameManager : MonoBehaviour
     public TurnManager GetTurnManager() => turnManager;
     public UIManager GetUIManager() => uiManager;
     public CardDatabase CardDB => cardDatabase;
+    public AudioManager GetAudioManager() => ActiveAudio;
+    private AudioManager ActiveAudio => audioManager != null ? audioManager : AudioManager.Instance;
+
+    public bool HasCalledUno(IPlayer player)
+    {
+        return player != null && unoCalled.TryGetValue(player, out bool called) && called;
+    }
+
+    public void PlayDrawSfx()
+    {
+        ActiveAudio?.PlayDraw();
+    }
 
     #endregion
 
@@ -182,7 +195,11 @@ public class GameManager : MonoBehaviour
         CurrentColor = "";
 
         if (deckManager != null) deckManager.ClearPiles();
-        if (uiManager != null) uiManager.ResetGameplayUI();
+        if (uiManager != null)
+        {
+            uiManager.SetActivePlayerHighlight(null);
+            uiManager.ResetGameplayUI();
+        }
     }
 
     public bool CanHumanDrawCard()
@@ -191,7 +208,7 @@ public class GameManager : MonoBehaviour
         if (Time.timeScale <= 0f) return false;
         if (pendingDrawCount > 0 || IsPenaltyChoiceOpen) return false;
         if (currentPlayer is not HumanPlayer human || human.HasDrawnThisTurn) return false;
-        if (uiManager == null || uiManager.HasHumanPlayerMadeMove() || uiManager.IsWildColorChooserOpen()) return false;
+        if (uiManager == null || uiManager.HasHumanPlayerMadeMove() || uiManager.IsWildColorChooserOpen() || uiManager.IsRulesOpen()) return false;
         return true;
     }
 
@@ -213,6 +230,7 @@ public class GameManager : MonoBehaviour
     {
         if (player == null) return;
         unoCalled[player] = false;
+        if (uiManager != null) uiManager.UpdatePlayerCardCount(player, false);
     }
 
     private IEnumerator StateMachine()
@@ -299,6 +317,8 @@ public class GameManager : MonoBehaviour
             yield break;
         }
 
+        if (uiManager != null) uiManager.SetActivePlayerHighlight(currentPlayer);
+
         // Handle skip status
         if (skipNextPlayer)
         {
@@ -311,7 +331,10 @@ public class GameManager : MonoBehaviour
             yield break;
         }
 
-        uiManager.DisplayDialogue($"It's {currentPlayer.Name}'s turn!");
+        string turnPrompt = string.Equals(currentPlayer.Name, "You", System.StringComparison.Ordinal)
+            ? "Your turn!"
+            : $"It's {currentPlayer.Name}'s turn!";
+        uiManager.DisplayDialogue(turnPrompt);
         uiManager.UpdateActiveColorIndicator(CurrentColor);
         uiManager.SetEndTurnButtonActive(false);
         uiManager.HidePenaltyChoicePanel();
@@ -424,6 +447,7 @@ public class GameManager : MonoBehaviour
                 if (drawn != null) player.AddCard(drawn);
             }
             uiManager.DisplayDialogue($"{player.Name} forgot to call UNO! +2 penalty");
+            ActiveAudio?.PlayPenalty();
             uiManager.UpdatePlayerCardCount(player);
             uiManager.UpdatePlayerHandDisplay(player);
             uiManager.DisablePlayerHand();
@@ -441,6 +465,7 @@ public class GameManager : MonoBehaviour
         }
 
         currentPlayer = penaltyPlayer;
+        if (uiManager != null) uiManager.SetActivePlayerHighlight(currentPlayer);
         bool canStack = penaltyPlayer is PlayerBase playerBase
             ? playerBase.HasStackableCard(pendingPenaltyType, activeStackingRule)
             : penaltyPlayer.HasStackableCard(pendingPenaltyType);
@@ -579,6 +604,7 @@ public class GameManager : MonoBehaviour
 
         int drawTotal = pendingDrawCount;
         uiManager.DisplayDialogue($"{target.Name} draws {drawTotal} cards!");
+        ActiveAudio?.PlayPenalty();
         for (int i = 0; i < drawTotal; i++)
         {
             Card drawn = deckManager.DrawCard();
@@ -601,6 +627,7 @@ public class GameManager : MonoBehaviour
         }
 
         var outcome = RuleEngine.ResolveWildDrawFourChallenge(lastWildDrawFourWasLegal, pendingDrawCount);
+        ActiveAudio?.PlayChallengeResult(outcome.challengerKeepsTurn);
 
         if (outcome.challengerKeepsTurn)
         {
@@ -677,6 +704,7 @@ public class GameManager : MonoBehaviour
         deckManager.DiscardCard(card);
         uiManager.UpdateDiscardPileDisplay(card);
         uiManager.UpdateActiveColorIndicator(CurrentColor);
+        ActiveAudio?.PlayCard();
         ApplyCardEffect(player, card);
 
         // AI automatically calls UNO when playing down to 1 card (4B)
@@ -720,12 +748,15 @@ public class GameManager : MonoBehaviour
 
         if (uiManager != null)
         {
+            uiManager.SetActivePlayerHighlight(null);
             uiManager.SetUnoButtonActive(false);
             uiManager.SetEndTurnButtonActive(false);
             uiManager.SetDrawDeckButtonInteractable(false);
             uiManager.HidePenaltyChoicePanel();
             uiManager.DisplayGameOver(winnerName, roundPoints, activeMatchMode, currentRound, playerScores, isWaitingForNextRound);
         }
+
+        ActiveAudio?.PlayVictory();
     }
 
     private void ApplyCardEffect(IPlayer player, Card card)
@@ -735,6 +766,7 @@ public class GameManager : MonoBehaviour
             case CardType_UNO.Skip:
                 skipNextPlayer = true;
                 uiManager.DisplayDialogue($"{player.Name} skipped next player!");
+                ActiveAudio?.PlaySkip();
                 break;
 
             case CardType_UNO.Reverse:
@@ -742,11 +774,13 @@ public class GameManager : MonoBehaviour
                 {
                     skipNextPlayer = true; // Acts as skip in 2-player
                     uiManager.DisplayDialogue($"{player.Name} skipped next player!");
+                    ActiveAudio?.PlaySkip();
                 }
                 else
                 {
                     ReverseGameDirection();
                     uiManager.DisplayDialogue($"{player.Name} reversed direction!");
+                    ActiveAudio?.PlayReverse();
                 }
                 break;
 
@@ -772,7 +806,12 @@ public class GameManager : MonoBehaviour
     {
         if (player == null) return;
         unoCalled[player] = true;
-        uiManager.DisplayDialogue($"{player.Name} called UNO!");
+        if (uiManager != null)
+        {
+            uiManager.DisplayDialogue($"{player.Name} called UNO!");
+            uiManager.UpdatePlayerCardCount(player, true);
+        }
+        ActiveAudio?.PlayUno();
     }
 
     public void ReverseGameDirection()

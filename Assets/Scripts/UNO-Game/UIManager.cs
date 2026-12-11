@@ -79,6 +79,13 @@ public class UIManager : MonoBehaviour
     [SerializeField] private TMP_Text scoreboardText;
     [SerializeField] private TMP_Text playAgainButtonText;
 
+    [Header("Sprint 4 Polish & Rules UI")]
+    [SerializeField] private GameObject rulesPanel;
+    [SerializeField] private TMP_Text muteButtonText;
+
+    private static readonly Color ActiveTurnNameColor = new Color(1f, 0.85f, 0.25f, 1f);
+    private static readonly Color UnoBadgeGoldColor = new Color(1f, 209f / 255f, 102f / 255f, 1f);
+
     private PenaltyStackingRule selectedStackingRule = PenaltyStackingRule.Matching;
     private MatchMode selectedMatchMode = MatchMode.QuickMatch;
     private AiDifficulty selectedAiDifficulty = AiDifficulty.Standard;
@@ -89,6 +96,8 @@ public class UIManager : MonoBehaviour
 
     private Coroutine directionIndicatorCoroutine;
     private Coroutine discardAnimationCoroutine;
+    private Coroutine colorPulseCoroutine;
+    private string lastActiveColor = string.Empty;
 
     [Serializable]
     private class CardPool
@@ -153,6 +162,7 @@ public class UIManager : MonoBehaviour
             cardPool = new CardPool(cardPrefab, 20);
         }
         UpdateSetupOptionLabels();
+        RefreshMuteLabel();
         InitializeMenuCards();
     }
 
@@ -246,6 +256,7 @@ public class UIManager : MonoBehaviour
 
     public void OpenAIToggleUI()
     {
+        PlayUiClick();
         if (MainMenuUIRef != null) MainMenuUIRef.enabled = false;
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = true;
         UpdateSetupOptionLabels();
@@ -259,12 +270,14 @@ public class UIManager : MonoBehaviour
 
     public void OnCycleStackingRuleClicked()
     {
+        PlayUiClick();
         selectedStackingRule = (PenaltyStackingRule)(((int)selectedStackingRule + 1) % 3);
         UpdateSetupOptionLabels();
     }
 
     public void OnCycleMatchModeClicked()
     {
+        PlayUiClick();
         selectedMatchMode = selectedMatchMode == MatchMode.QuickMatch
             ? MatchMode.Points500
             : MatchMode.QuickMatch;
@@ -273,6 +286,7 @@ public class UIManager : MonoBehaviour
 
     public void OnCycleAiDifficultyClicked()
     {
+        PlayUiClick();
         selectedAiDifficulty = (AiDifficulty)(((int)selectedAiDifficulty + 1) % 3);
         UpdateSetupOptionLabels();
     }
@@ -298,6 +312,7 @@ public class UIManager : MonoBehaviour
 
     public void OpenMainMenuUI()
     {
+        PlayUiClick();
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
         if (MainMenuUIRef != null) MainMenuUIRef.enabled = true;
         InitializeMenuCards();
@@ -305,6 +320,7 @@ public class UIManager : MonoBehaviour
 
     public void StartGameButton()
     {
+        PlayUiClick();
         int numberOfAI = 1;
         if (aiPlayerToggles != null)
         {
@@ -362,6 +378,7 @@ public class UIManager : MonoBehaviour
 
         EnsurePenaltyChoiceUI();
         HidePenaltyChoicePanel();
+        RefreshMuteLabel();
 
         Debug.Log("UIManager Initialized.");
     }
@@ -378,14 +395,21 @@ public class UIManager : MonoBehaviour
             StopCoroutine(discardAnimationCoroutine);
             discardAnimationCoroutine = null;
         }
+        if (colorPulseCoroutine != null)
+        {
+            StopCoroutine(colorPulseCoroutine);
+            colorPulseCoroutine = null;
+        }
 
         pendingWildCard = null;
         humanPlayerMadeMove = false;
+        lastActiveColor = string.Empty;
 
         ClearPlayerHandObjects();
         ClearDiscardPileObjects();
 
         if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(false);
+        if (rulesPanel != null) rulesPanel.SetActive(false);
         if (pausePanel != null) pausePanel.enabled = false;
         if (gameOverPanel != null) gameOverPanel.enabled = false;
         if (unoButton != null) unoButton.gameObject.SetActive(false);
@@ -395,6 +419,18 @@ public class UIManager : MonoBehaviour
         if (sortHandButton != null) sortHandButton.interactable = true;
         if (scoreboardText != null) scoreboardText.text = string.Empty;
         if (playAgainButtonText != null) playAgainButtonText.text = "Play Again!";
+        if (activeColorIndicator != null) activeColorIndicator.transform.localScale = Vector3.one;
+        SetActivePlayerHighlight(null);
+        if (PlayerProfiles != null)
+        {
+            foreach (var profile in PlayerProfiles)
+            {
+                if (profile != null && profile.PlayerHandTexts != null)
+                {
+                    profile.PlayerHandTexts.color = Color.white;
+                }
+            }
+        }
         HidePenaltyChoicePanel();
         UpdateActiveColorIndicator(string.Empty);
     }
@@ -420,13 +456,44 @@ public class UIManager : MonoBehaviour
         }
     }
 
+    public void SetActivePlayerHighlight(IPlayer activePlayer)
+    {
+        if (PlayerProfiles == null) return;
+        string activeName = activePlayer != null ? activePlayer.Name : null;
+
+        foreach (var profile in PlayerProfiles)
+        {
+            if (profile == null) continue;
+            bool isActive = !string.IsNullOrEmpty(activeName) &&
+                            profile.PlayerNamesTexts != null &&
+                            string.Equals(profile.PlayerNamesTexts.text, activeName, StringComparison.Ordinal);
+
+            if (profile.PlayerProfileGO != null)
+            {
+                profile.PlayerProfileGO.transform.localScale = isActive ? Vector3.one * 1.08f : Vector3.one;
+            }
+            if (profile.PlayerNamesTexts != null)
+            {
+                profile.PlayerNamesTexts.color = isActive ? ActiveTurnNameColor : Color.white;
+            }
+        }
+    }
+
     public void UpdatePlayerCardCount(IPlayer player)
     {
+        bool hasUno = GameManager.Instance != null && GameManager.Instance.HasCalledUno(player);
+        UpdatePlayerCardCount(player, hasUno);
+    }
+
+    public void UpdatePlayerCardCount(IPlayer player, bool unoCalled)
+    {
         if (player == null || PlayerProfiles == null) return;
-        var profile = PlayerProfiles.Find(p => p != null && p.PlayerNamesTexts != null && p.PlayerNamesTexts.text.Equals(player.Name));
+        var profile = PlayerProfiles.Find(p => p != null && p.PlayerNamesTexts != null && string.Equals(p.PlayerNamesTexts.text, player.Name, StringComparison.Ordinal));
         if (profile != null && profile.PlayerHandTexts != null)
         {
-            profile.PlayerHandTexts.text = player.CardsLeft.ToString();
+            bool showUnoBadge = player.CardsLeft == 1 && unoCalled;
+            profile.PlayerHandTexts.text = showUnoBadge ? "1  UNO!" : player.CardsLeft.ToString();
+            profile.PlayerHandTexts.color = showUnoBadge ? UnoBadgeGoldColor : Color.white;
         }
         else
         {
@@ -482,6 +549,7 @@ public class UIManager : MonoBehaviour
                     {
                         cardUI.CardButtonRef.onClick.AddListener(() =>
                         {
+                            if (IsRulesOpen()) return;
                             if (cardUI.CardButtonRef.interactable)
                             {
                                 cardUI.CardButtonRef.interactable = false;
@@ -512,8 +580,16 @@ public class UIManager : MonoBehaviour
         if (discardAnimationCoroutine != null)
         {
             StopCoroutine(discardAnimationCoroutine);
+            discardAnimationCoroutine = null;
         }
-        discardAnimationCoroutine = StartCoroutine(PlayDiscardAnimation(currentDiscardCardView));
+        if (gameObject.activeInHierarchy)
+        {
+            discardAnimationCoroutine = StartCoroutine(PlayDiscardAnimation(currentDiscardCardView));
+        }
+        else
+        {
+            currentDiscardCardView.transform.localScale = Vector3.one;
+        }
 
         if (oldCard != null)
         {
@@ -526,18 +602,20 @@ public class UIManager : MonoBehaviour
         if (cardView == null) yield break;
 
         cardView.transform.localScale = Vector3.zero;
-        float duration = 0.3f;
+        const float duration = 0.28f;
         float elapsed = 0f;
 
         while (elapsed < duration)
         {
             if (cardView == null) yield break;
             elapsed += Time.deltaTime;
-            cardView.transform.localScale = Vector3.Lerp(
-                Vector3.zero,
-                Vector3.one,
-                Mathf.Clamp01(elapsed / duration)
-            );
+            float t = Mathf.Clamp01(elapsed / duration);
+            // Smooth ease-out-back overshoot: 0 -> 1.08 -> 1.0
+            const float c1 = 1.5f;
+            const float c3 = c1 + 1f;
+            float inv = t - 1f;
+            float scale = 1f + c3 * inv * inv * inv + c1 * inv * inv;
+            cardView.transform.localScale = Vector3.one * scale;
             yield return null;
         }
 
@@ -600,11 +678,12 @@ public class UIManager : MonoBehaviour
 
     public void OnEndTurnClicked()
     {
-        if (Time.timeScale <= 0f || GameManager.Instance == null || HasHumanPlayerMadeMove()) return;
+        if (Time.timeScale <= 0f || GameManager.Instance == null || HasHumanPlayerMadeMove() || IsRulesOpen()) return;
 
         var currentPlayer = GameManager.Instance.GetTurnManager()?.GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null || !currentPlayer.HasDrawnThisTurn) return;
 
+        PlayUiClick();
         currentPlayer.ClearDrawnCardState();
         SetEndTurnButtonActive(false);
         SetUnoButtonActive(false);
@@ -615,7 +694,7 @@ public class UIManager : MonoBehaviour
 
     public void OnAcceptPenaltyClicked()
     {
-        if (Time.timeScale <= 0f || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
         HidePenaltyChoicePanel();
         DisablePlayerHand();
         GameManager.Instance.OnHumanAcceptPenalty();
@@ -623,7 +702,7 @@ public class UIManager : MonoBehaviour
 
     public void OnChallengeWildFourClicked()
     {
-        if (Time.timeScale <= 0f || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
         HidePenaltyChoicePanel();
         DisablePlayerHand();
         GameManager.Instance.OnHumanChallengeWildFour();
@@ -631,12 +710,14 @@ public class UIManager : MonoBehaviour
 
     public void OnPauseButtonClicked(bool pause)
     {
+        PlayUiClick();
         Time.timeScale = pause ? 0f : 1f;
         ShowPauseMenu(pause);
     }
 
     public void OnPlayAgainClicked()
     {
+        PlayUiClick();
         Time.timeScale = 1f;
         if (pausePanel != null) pausePanel.enabled = false;
         if (gameOverPanel != null) gameOverPanel.enabled = false;
@@ -657,7 +738,7 @@ public class UIManager : MonoBehaviour
     public void OnSortHandClicked()
     {
         if (Time.timeScale <= 0f || GameManager.Instance == null || !GameManager.Instance.IsMatchActive) return;
-        if (IsWildColorChooserOpen() || GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (IsWildColorChooserOpen() || GameManager.Instance.IsPenaltyChoiceOpen || IsRulesOpen()) return;
         if (penaltyChoicePanel != null && penaltyChoicePanel.activeSelf) return;
 
         var playerManager = GameManager.Instance.GetPlayerManager();
@@ -675,6 +756,7 @@ public class UIManager : MonoBehaviour
         }
         if (human == null) return;
 
+        PlayUiClick();
         human.SortHand();
 
         bool isHumansTurn = ReferenceEquals(turnManager.GetCurrentPlayer(), human);
@@ -709,6 +791,7 @@ public class UIManager : MonoBehaviour
 
     public void OnReturnHomeClicked()
     {
+        PlayUiClick();
         Time.timeScale = 1f;
         if (GameManager.Instance != null) GameManager.Instance.StopGame();
         if (pausePanel != null) pausePanel.enabled = false;
@@ -717,6 +800,67 @@ public class UIManager : MonoBehaviour
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = false;
         if (MainMenuUIRef != null) MainMenuUIRef.enabled = true;
         InitializeMenuCards();
+    }
+
+    public bool IsRulesOpen()
+    {
+        return rulesPanel != null && rulesPanel.activeSelf;
+    }
+
+    public void OnOpenRulesClicked()
+    {
+        PlayUiClick();
+        if (rulesPanel != null)
+        {
+            rulesPanel.transform.SetAsLastSibling();
+            rulesPanel.SetActive(true);
+        }
+    }
+
+    public void OnCloseRulesClicked()
+    {
+        PlayUiClick();
+        if (rulesPanel != null) rulesPanel.SetActive(false);
+    }
+
+    public void OnToggleMuteClicked()
+    {
+        var audio = GetAudioManager();
+        if (audio != null)
+        {
+            audio.ToggleMute();
+            if (!audio.IsMuted) audio.PlayButtonClick();
+        }
+        else
+        {
+            bool nextMuted = PlayerPrefs.GetInt("UNO_SFX_Muted", 0) == 0;
+            PlayerPrefs.SetInt("UNO_SFX_Muted", nextMuted ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+        RefreshMuteLabel();
+    }
+
+    public void RefreshMuteLabel()
+    {
+        if (muteButtonText == null) return;
+        var audio = GetAudioManager();
+        bool isMuted = audio != null ? audio.IsMuted : PlayerPrefs.GetInt("UNO_SFX_Muted", 0) == 1;
+        muteButtonText.text = isMuted ? "SFX: OFF" : "SFX: ON";
+    }
+
+    private AudioManager GetAudioManager()
+    {
+        if (GameManager.Instance != null)
+        {
+            var gmAudio = GameManager.Instance.GetAudioManager();
+            if (gmAudio != null) return gmAudio;
+        }
+        return AudioManager.Instance;
+    }
+
+    private void PlayUiClick()
+    {
+        GetAudioManager()?.PlayButtonClick();
     }
 
     public void OnExitGameClicked()
@@ -778,6 +922,7 @@ public class UIManager : MonoBehaviour
     {
         if (activeColorIndicator == null) return;
 
+        bool hasValidColor = true;
         switch (colorName)
         {
             case "Red":
@@ -797,10 +942,64 @@ public class UIManager : MonoBehaviour
                 activeColorIndicator.enabled = true;
                 break;
             default:
+                hasValidColor = false;
                 activeColorIndicator.color = Color.white;
                 activeColorIndicator.enabled = false;
                 break;
         }
+
+        if (hasValidColor && !string.Equals(lastActiveColor, colorName, StringComparison.Ordinal))
+        {
+            if (colorPulseCoroutine != null)
+            {
+                StopCoroutine(colorPulseCoroutine);
+                colorPulseCoroutine = null;
+            }
+            if (gameObject.activeInHierarchy && activeColorIndicator.gameObject.activeInHierarchy)
+            {
+                colorPulseCoroutine = StartCoroutine(PulseActiveColorIndicator());
+            }
+            else
+            {
+                activeColorIndicator.transform.localScale = Vector3.one;
+            }
+        }
+        else if (!hasValidColor)
+        {
+            if (colorPulseCoroutine != null)
+            {
+                StopCoroutine(colorPulseCoroutine);
+                colorPulseCoroutine = null;
+            }
+            activeColorIndicator.transform.localScale = Vector3.one;
+        }
+
+        lastActiveColor = hasValidColor ? colorName : string.Empty;
+    }
+
+    private IEnumerator PulseActiveColorIndicator()
+    {
+        if (activeColorIndicator == null) yield break;
+
+        Transform target = activeColorIndicator.transform;
+        target.localScale = Vector3.one * 1.25f;
+        const float duration = 0.22f;
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            if (activeColorIndicator == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            target.localScale = Vector3.Lerp(Vector3.one * 1.25f, Vector3.one, t);
+            yield return null;
+        }
+
+        if (activeColorIndicator != null)
+        {
+            target.localScale = Vector3.one;
+        }
+        colorPulseCoroutine = null;
     }
 
     public void ShowPenaltyChoicePanel(int penaltyAmount, bool canChallenge, bool canStack)
@@ -925,7 +1124,7 @@ public class UIManager : MonoBehaviour
 
     private void OnUnoClicked()
     {
-        if (GameManager.Instance == null || GameManager.Instance.GetTurnManager() == null) return;
+        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || GameManager.Instance.GetTurnManager() == null) return;
         var player = GameManager.Instance.GetTurnManager().GetCurrentPlayer();
         if (player == null) return;
         GameManager.Instance.NotifyUnoCalled(player);
@@ -1024,8 +1223,12 @@ public class UIManager : MonoBehaviour
         if (directionIndicatorCoroutine != null)
         {
             StopCoroutine(directionIndicatorCoroutine);
+            directionIndicatorCoroutine = null;
         }
-        directionIndicatorCoroutine = StartCoroutine(HideDirectionIndicatorAfterDelay(2f));
+        if (gameObject.activeInHierarchy)
+        {
+            directionIndicatorCoroutine = StartCoroutine(HideDirectionIndicatorAfterDelay(2f));
+        }
     }
 
     private IEnumerator HideDirectionIndicatorAfterDelay(float delay)

@@ -100,6 +100,7 @@ public class HumanPlayer : PlayerBase
         }
 
         AddCard(drawnCard);
+        GameManager.Instance.PlayDrawSfx();
         if (CardsLeft >= 2)
         {
             GameManager.Instance.ResetUnoStatus(this);

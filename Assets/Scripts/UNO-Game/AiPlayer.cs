@@ -242,6 +242,7 @@ public class AiPlayer : PlayerBase
         if (drawnCard != null)
         {
             AddCard(drawnCard);
+            GameManager.Instance.PlayDrawSfx();
             ui?.DisplayDialogue($"{Name} drew a card");
 
             if (CanPlayCard(drawnCard))

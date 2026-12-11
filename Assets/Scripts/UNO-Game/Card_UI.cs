@@ -95,6 +95,9 @@ public class Card_UI : MonoBehaviour
     public void OnClickPlayCard()
     {
         if (Time.timeScale <= 0f || GameManager.Instance == null) return;
+        var uiManager = GameManager.Instance.GetUIManager();
+        if (uiManager != null && uiManager.IsRulesOpen()) return;
+
         var turnManager = GameManager.Instance.GetTurnManager();
         if (turnManager == null) return;
 
