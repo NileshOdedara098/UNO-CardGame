@@ -14,6 +14,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] private TurnManager turnManager;
     [SerializeField] private CardDatabase cardDatabase;
     [SerializeField] private AudioManager audioManager;
+    [SerializeField] private VfxManager vfxManager;
 
     [Header("Sprint 3 Match Settings")]
     [SerializeField] private int targetWinScore = 500;
@@ -75,6 +76,8 @@ public class GameManager : MonoBehaviour
     public CardDatabase CardDB => cardDatabase;
     public AudioManager GetAudioManager() => ActiveAudio;
     private AudioManager ActiveAudio => audioManager != null ? audioManager : AudioManager.Instance;
+    public VfxManager GetVfxManager() => ActiveVfx;
+    private VfxManager ActiveVfx => vfxManager != null ? vfxManager : VfxManager.Instance;
 
     public bool HasCalledUno(IPlayer player)
     {
@@ -195,6 +198,7 @@ public class GameManager : MonoBehaviour
         CurrentColor = "";
 
         if (deckManager != null) deckManager.ClearPiles();
+        ActiveVfx?.StopAllVfx();
         if (uiManager != null)
         {
             uiManager.SetActivePlayerHighlight(null);
@@ -448,6 +452,7 @@ public class GameManager : MonoBehaviour
             }
             uiManager.DisplayDialogue($"{player.Name} forgot to call UNO! +2 penalty");
             ActiveAudio?.PlayPenalty();
+            ActiveVfx?.PlayPenaltyImpact(2);
             uiManager.UpdatePlayerCardCount(player);
             uiManager.UpdatePlayerHandDisplay(player);
             uiManager.DisablePlayerHand();
@@ -605,6 +610,7 @@ public class GameManager : MonoBehaviour
         int drawTotal = pendingDrawCount;
         uiManager.DisplayDialogue($"{target.Name} draws {drawTotal} cards!");
         ActiveAudio?.PlayPenalty();
+        ActiveVfx?.PlayPenaltyImpact(drawTotal);
         for (int i = 0; i < drawTotal; i++)
         {
             Card drawn = deckManager.DrawCard();
@@ -628,6 +634,7 @@ public class GameManager : MonoBehaviour
 
         var outcome = RuleEngine.ResolveWildDrawFourChallenge(lastWildDrawFourWasLegal, pendingDrawCount);
         ActiveAudio?.PlayChallengeResult(outcome.challengerKeepsTurn);
+        ActiveVfx?.PlayPenaltyImpact(outcome.challengerKeepsTurn ? outcome.blufferDrawCount : outcome.challengerDrawCount);
 
         if (outcome.challengerKeepsTurn)
         {
@@ -705,6 +712,7 @@ public class GameManager : MonoBehaviour
         uiManager.UpdateDiscardPileDisplay(card);
         uiManager.UpdateActiveColorIndicator(CurrentColor);
         ActiveAudio?.PlayCard();
+        ActiveVfx?.PlayCardBurst(card.Color);
         ApplyCardEffect(player, card);
 
         // AI automatically calls UNO when playing down to 1 card (4B)
@@ -757,6 +765,7 @@ public class GameManager : MonoBehaviour
         }
 
         ActiveAudio?.PlayVictory();
+        ActiveVfx?.PlayVictoryConfetti();
     }
 
     private void ApplyCardEffect(IPlayer player, Card card)
@@ -812,6 +821,7 @@ public class GameManager : MonoBehaviour
             uiManager.UpdatePlayerCardCount(player, true);
         }
         ActiveAudio?.PlayUno();
+        ActiveVfx?.PlayUnoBurst();
     }
 
     public void ReverseGameDirection()
@@ -825,6 +835,7 @@ public class GameManager : MonoBehaviour
         CurrentColor = color;
         uiManager.UpdateActiveColorIndicator(CurrentColor);
         uiManager.DisplayDialogue($"Wild color set to {color}!");
+        ActiveVfx?.PlayWildColorWave(CurrentColor);
     }
 
     #endregion
