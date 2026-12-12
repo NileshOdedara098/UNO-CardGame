@@ -515,15 +515,13 @@ public class UIManager : MonoBehaviour
 
         if (unoButton != null)
         {
-            unoButton.onClick.RemoveAllListeners();
-            unoButton.onClick.AddListener(OnUnoClicked);
+            BindRuntimeClickIfNeeded(unoButton, OnUnoClicked);
             unoButton.gameObject.SetActive(false);
         }
 
         if (endTurnButton != null)
         {
-            endTurnButton.onClick.RemoveAllListeners();
-            endTurnButton.onClick.AddListener(OnEndTurnClicked);
+            BindRuntimeClickIfNeeded(endTurnButton, OnEndTurnClicked);
             endTurnButton.gameObject.SetActive(false);
         }
 
@@ -1195,16 +1193,8 @@ public class UIManager : MonoBehaviour
     {
         if (penaltyChoicePanel != null)
         {
-            if (acceptPenaltyButton != null)
-            {
-                acceptPenaltyButton.onClick.RemoveAllListeners();
-                acceptPenaltyButton.onClick.AddListener(OnAcceptPenaltyClicked);
-            }
-            if (challengeWildFourButton != null)
-            {
-                challengeWildFourButton.onClick.RemoveAllListeners();
-                challengeWildFourButton.onClick.AddListener(OnChallengeWildFourClicked);
-            }
+            BindRuntimeClickIfNeeded(acceptPenaltyButton, OnAcceptPenaltyClicked);
+            BindRuntimeClickIfNeeded(challengeWildFourButton, OnChallengeWildFourClicked);
             return;
         }
 
@@ -1274,6 +1264,14 @@ public class UIManager : MonoBehaviour
         tmp.color = Color.white;
 
         return btnGO.GetComponent<Button>();
+    }
+
+    private static void BindRuntimeClickIfNeeded(Button button, UnityEngine.Events.UnityAction action)
+    {
+        if (button == null || action == null) return;
+        if (button.onClick.GetPersistentEventCount() > 0) return;
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(action);
     }
 
     private void OnUnoClicked()

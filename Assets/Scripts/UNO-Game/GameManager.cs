@@ -459,7 +459,8 @@ public class GameManager : MonoBehaviour
                 Card drawn = deckManager.DrawCard();
                 if (drawn != null) player.AddCard(drawn);
             }
-            uiManager.DisplayDialogue($"{player.Name} forgot to call UNO! +2 penalty");
+            if (player.CardsLeft >= 2) ResetUnoStatus(player);
+            uiManager?.DisplayDialogue($"{player.Name} forgot to call UNO! +2 penalty");
             ActiveAudio?.PlayPenalty();
             ActiveVfx?.PlayPenaltyImpact(2);
             uiManager.UpdatePlayerCardCount(player);
@@ -628,6 +629,7 @@ public class GameManager : MonoBehaviour
                 if (drawn != null) target.AddCard(drawn);
             }
         }
+        if (target.CardsLeft >= 2) ResetUnoStatus(target);
 
         pendingDrawCount = 0;
         pendingPenaltyType = CardType_UNO.Number;
@@ -655,12 +657,13 @@ public class GameManager : MonoBehaviour
                 Card drawn = deckManager.DrawCard();
                 if (drawn != null) lastWildDrawFourPlayer.AddCard(drawn);
             }
+            if (lastWildDrawFourPlayer.CardsLeft >= 2) ResetUnoStatus(lastWildDrawFourPlayer);
             if (lastWildDrawFourPlayer is HumanPlayer)
             {
-                uiManager.UpdatePlayerHandDisplay(lastWildDrawFourPlayer);
-                uiManager.DisablePlayerHand();
+                uiManager?.UpdatePlayerHandDisplay(lastWildDrawFourPlayer);
+                uiManager?.DisablePlayerHand();
             }
-            uiManager.DisplayDialogue(
+            uiManager?.DisplayDialogue(
                 $"{challenger.Name} won the challenge! {lastWildDrawFourPlayer.Name} draws {outcome.blufferDrawCount}!");
         }
         else
@@ -670,12 +673,13 @@ public class GameManager : MonoBehaviour
                 Card drawn = deckManager.DrawCard();
                 if (drawn != null) challenger.AddCard(drawn);
             }
+            if (challenger.CardsLeft >= 2) ResetUnoStatus(challenger);
             if (challenger is HumanPlayer)
             {
-                uiManager.UpdatePlayerHandDisplay(challenger);
-                uiManager.DisablePlayerHand();
+                uiManager?.UpdatePlayerHandDisplay(challenger);
+                uiManager?.DisablePlayerHand();
             }
-            uiManager.DisplayDialogue(
+            uiManager?.DisplayDialogue(
                 $"{challenger.Name} lost the challenge! {challenger.Name} draws {outcome.challengerDrawCount}!");
         }
 

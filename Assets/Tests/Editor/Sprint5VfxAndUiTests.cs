@@ -284,6 +284,54 @@ namespace UNOCardGame.Tests.EditMode
             Assert.IsFalse(ui.HasHumanPlayerMadeMove());
         }
 
+        [Test]
+        public void AiPlayer_DrawCard_ResetsUnoCalledWhenCardsExceedOne()
+        {
+            var host = new GameObject("AiUnoResetTest");
+            createdObjects.Add(host);
+            var gm = host.AddComponent<GameManager>();
+            var deck = host.AddComponent<DeckManager>();
+            typeof(GameManager).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(gm, null);
+            SetPrivateField(gm, "deckManager", deck);
+
+            deck.InitializeDeck(new[] { new Card(4, "Blue", CardType_UNO.Number), new Card(5, "Green", CardType_UNO.Number) });
+            deck.DiscardCard(new Card(9, "Red", CardType_UNO.Number));
+
+            var ai = new AiPlayer("AI Player 1");
+            ai.AddCard(new Card(2, "Red", CardType_UNO.Number));
+            gm.NotifyUnoCalled(ai);
+            Assert.IsTrue(gm.HasCalledUno(ai));
+
+            ai.DrawCard();
+            Assert.AreEqual(2, ai.CardsLeft);
+            Assert.IsFalse(gm.HasCalledUno(ai), "Drawing back to >= 2 cards should clear stale UNO state for AI.");
+        }
+
+        [Test]
+        public void GameManager_ApplyPendingPenaltyDraws_ResetsUnoCalledWhenCardsExceedOne()
+        {
+            var host = new GameObject("PenaltyUnoResetTest");
+            createdObjects.Add(host);
+            var gm = host.AddComponent<GameManager>();
+            var deck = host.AddComponent<DeckManager>();
+            typeof(GameManager).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(gm, null);
+            SetPrivateField(gm, "deckManager", deck);
+            SetPrivateField(gm, "pendingDrawCount", 2);
+
+            deck.InitializeDeck(new[] { new Card(1, "Red", CardType_UNO.Number), new Card(2, "Red", CardType_UNO.Number) });
+
+            var ai = new AiPlayer("AI Bluffer");
+            ai.AddCard(new Card(7, "Yellow", CardType_UNO.Number));
+            gm.NotifyUnoCalled(ai);
+            Assert.IsTrue(gm.HasCalledUno(ai));
+
+            typeof(GameManager).GetMethod("ApplyPendingPenaltyDraws", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.Invoke(gm, new object[] { ai });
+
+            Assert.AreEqual(3, ai.CardsLeft);
+            Assert.IsFalse(gm.HasCalledUno(ai), "Penalty draws raising hand above 1 card should clear stale UNO state.");
+        }
+
         private (UIManager ui, List<RectTransform> cards) CreateMenuScrollHarness(int cardCount, float step)
         {
             var host = new GameObject("MenuScrollTestUI", typeof(RectTransform));
