@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using Color = UnityEngine.Color;
 
 [Serializable]
 public class PlayerProfiles
@@ -19,16 +18,30 @@ public class UIManager : MonoBehaviour
 
     #region Variables
 
-    [SerializeField] public RectTransform canvasTransform;
+    public RectTransform canvasTransform;
     public Toggle[] aiPlayerToggles;
 
-    private float scrollTimer = 0;
-    private const float SCROLL_SPEED = 0.5f;
+    [Header("Main Menu Card Scroller")]
+    [SerializeField] private float menuScrollSpeed = 90f;
+    [SerializeField] private float menuScrollSpeedMultiplier = 1f;
+    [SerializeField] private float menuScrollAcceleration = 360f;
+    [SerializeField] private float menuWaveAmplitude = 6f;
+    [SerializeField] private float menuWaveFrequency = 1.6f;
+    [SerializeField] private float menuMaxTiltDegrees = 2f;
     [SerializeField] float xOffset = -150f;
     [SerializeField] int minAmountOfCard = 6;
-    private float cardWidth;
-    private float scrollStartX;
+    private float menuCardStep = 200f;
+    private float menuScrollSpan = 2000f;
+    private float scrollOffset = 0f;
+    private float menuWaveTime = 0f;
+    private float currentMenuScrollSpeed = 90f;
+    private bool isMenuScrollPaused = false;
     private List<RectTransform> scrollingCards = new List<RectTransform>();
+
+    public float MenuScrollSpeed => currentMenuScrollSpeed;
+    public float TargetMenuScrollSpeed => isMenuScrollPaused ? 0f : menuScrollSpeed * menuScrollSpeedMultiplier;
+    public float MenuScrollSpeedMultiplier => menuScrollSpeedMultiplier;
+    public bool IsMenuScrollPaused => isMenuScrollPaused;
 
     [SerializeField] private Canvas MainMenuUIRef;
     [SerializeField] private Canvas AISelectionUIRef;
@@ -46,16 +59,16 @@ public class UIManager : MonoBehaviour
     [SerializeField] private Canvas gameOverPanel;
     [SerializeField] private TMP_Text winnerNameText;
 
-    [Header("AI Player UI")]
+    [Header("Player Roster UI")]
     public List<PlayerProfiles> PlayerProfiles = new List<PlayerProfiles>();
 
-    [SerializeField] private Card pendingWildCard;
+    private Card pendingWildCard;
 
     private bool humanPlayerMadeMove = false;
     public bool HasHumanPlayerMadeMove() => humanPlayerMadeMove;
     public void SetHumanPlayerMadeMove(bool status) => humanPlayerMadeMove = status;
 
-    [Header("New UI Elements")]
+    [Header("Gameplay Controls")]
     [SerializeField] private Button endTurnButton;
     [SerializeField] private Button unoButton;
     [SerializeField] private Image directionIndicator;
@@ -99,7 +112,6 @@ public class UIManager : MonoBehaviour
     private Coroutine colorPulseCoroutine;
     private string lastActiveColor = string.Empty;
 
-    [Serializable]
     private class CardPool
     {
         private Queue<GameObject> pool = new Queue<GameObject>();
@@ -211,12 +223,7 @@ public class UIManager : MonoBehaviour
     {
         if (MainMenuUIRef != null && !MainMenuUIRef.enabled) return;
 
-        scrollTimer += Time.deltaTime;
-        if (scrollTimer >= SCROLL_SPEED)
-        {
-            ScrollMenuCards();
-            scrollTimer = 0;
-        }
+        StepMenuScroll(Time.deltaTime);
     }
 
     #endregion
@@ -254,14 +261,19 @@ public class UIManager : MonoBehaviour
         // Measure card width
         RectTransform sampleCard = sampleCardObj.GetComponent<RectTransform>();
         LayoutRebuilder.ForceRebuildLayoutImmediate(sampleCard);
-        cardWidth = sampleCard.rect.width > 1f ? sampleCard.rect.width : 200f;
+        float measuredCardWidth = sampleCard.rect.width > 1f ? sampleCard.rect.width : 200f;
         cardPool.ReturnCard(sampleCardObj);
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(canvasTransform);
         float containerWidth = canvasTransform.rect.width > 1f ? canvasTransform.rect.width : 1920f;
 
-        // Calculate positions
-        scrollStartX = -containerWidth / 2f + cardWidth / 2f;
+        menuCardStep = Mathf.Max(20f, Mathf.Abs(xOffset) > 1f ? Mathf.Abs(xOffset) : measuredCardWidth);
+        int targetCount = Mathf.Max(minAmountOfCard, Mathf.CeilToInt(containerWidth / menuCardStep) + 2);
+        int spawnCount = Mathf.Min(targetCount, tempCards.Count);
+        menuScrollSpan = Mathf.Max(menuCardStep, spawnCount * menuCardStep);
+        scrollOffset = 0f;
+        menuWaveTime = 0f;
+        currentMenuScrollSpeed = TargetMenuScrollSpeed;
 
         // Keep decorative scroller behind menu Logo/Play/Exit buttons
         if (MainMenuUIRef != null && canvasTransform.parent == MainMenuUIRef.transform && MainMenuUIRef.transform.childCount > 1)
@@ -270,7 +282,7 @@ public class UIManager : MonoBehaviour
         }
 
         // Create visible cards using pool
-        for (int i = 0; i < Mathf.Min(minAmountOfCard, tempCards.Count); i++)
+        for (int i = 0; i < spawnCount; i++)
         {
             GameObject cardView = cardPool.GetCard(canvasTransform);
             if (cardView == null) continue;
@@ -291,32 +303,103 @@ public class UIManager : MonoBehaviour
 
             if (cardRect != null)
             {
-                cardRect.anchoredPosition = new Vector2(
-                    scrollStartX + (i * xOffset),
-                    0f
-                );
                 scrollingCards.Add(cardRect);
             }
         }
+
+        menuScrollSpan = Mathf.Max(menuCardStep, scrollingCards.Count * menuCardStep);
+        ApplyMenuCardTransforms();
     }
 
-    private void ScrollMenuCards()
+    /// <summary>
+    /// Sets the base horizontal scroll speed (in UI units/sec). Negative values reverse scroll direction.
+    /// </summary>
+    public void SetMenuScrollSpeed(float speed, bool immediate = false)
     {
-        if (scrollingCards.Count == 0) return;
-
-        RectTransform lastCard = scrollingCards[scrollingCards.Count - 1];
-        scrollingCards.RemoveAt(scrollingCards.Count - 1);
-        scrollingCards.Insert(0, lastCard);
-
-        for (int i = 0; i < scrollingCards.Count; i++)
+        menuScrollSpeed = speed;
+        if (immediate || menuScrollAcceleration <= 0f)
         {
-            if (scrollingCards[i] != null)
-            {
-                scrollingCards[i].anchoredPosition = new Vector2(
-                    scrollStartX + (i * xOffset),
-                    0f
-                );
-            }
+            currentMenuScrollSpeed = TargetMenuScrollSpeed;
+        }
+    }
+
+    /// <summary>
+    /// Sets a dynamic multiplier on top of the base menu scroll speed (e.g. slow-down, boost, or reverse).
+    /// </summary>
+    public void SetMenuScrollSpeedMultiplier(float multiplier, bool immediate = false)
+    {
+        menuScrollSpeedMultiplier = multiplier;
+        if (immediate || menuScrollAcceleration <= 0f)
+        {
+            currentMenuScrollSpeed = TargetMenuScrollSpeed;
+        }
+    }
+
+    /// <summary>
+    /// Configures subtle vertical wave motion and tilt on the home menu card strip.
+    /// </summary>
+    public void SetMenuScrollWave(float amplitude, float frequency, float maxTiltDegrees)
+    {
+        menuWaveAmplitude = Mathf.Max(0f, amplitude);
+        menuWaveFrequency = Mathf.Max(0f, frequency);
+        menuMaxTiltDegrees = Mathf.Max(0f, maxTiltDegrees);
+        ApplyMenuCardTransforms();
+    }
+
+    /// <summary>
+    /// Pauses or resumes smooth menu card scrolling (optionally snapping velocity immediately).
+    /// </summary>
+    public void PauseMenuScroll(bool paused, bool immediate = false)
+    {
+        isMenuScrollPaused = paused;
+        if (immediate || menuScrollAcceleration <= 0f)
+        {
+            currentMenuScrollSpeed = TargetMenuScrollSpeed;
+        }
+    }
+
+    /// <summary>
+    /// Advances the continuous marquee scroll and subtle wave animation by deltaTime seconds.
+    /// </summary>
+    public void StepMenuScroll(float deltaTime)
+    {
+        if (deltaTime <= 0f || scrollingCards.Count == 0) return;
+
+        float targetSpeed = TargetMenuScrollSpeed;
+        currentMenuScrollSpeed = menuScrollAcceleration > 0f
+            ? Mathf.MoveTowards(currentMenuScrollSpeed, targetSpeed, menuScrollAcceleration * deltaTime)
+            : targetSpeed;
+
+        if (menuScrollSpan <= 0f)
+        {
+            menuCardStep = Mathf.Max(20f, Mathf.Abs(xOffset) > 1f ? Mathf.Abs(xOffset) : 200f);
+            menuScrollSpan = scrollingCards.Count * menuCardStep;
+        }
+
+        scrollOffset = Mathf.Repeat(scrollOffset + currentMenuScrollSpeed * deltaTime, menuScrollSpan);
+        menuWaveTime += deltaTime * menuWaveFrequency;
+
+        ApplyMenuCardTransforms();
+    }
+
+    private void ApplyMenuCardTransforms()
+    {
+        int count = scrollingCards.Count;
+        if (count == 0) return;
+
+        float halfSpan = menuScrollSpan * 0.5f;
+        for (int i = 0; i < count; i++)
+        {
+            RectTransform card = scrollingCards[i];
+            if (card == null) continue;
+
+            float wrappedX = Mathf.Repeat((i * menuCardStep) + scrollOffset + halfSpan, menuScrollSpan) - halfSpan;
+            float phase = menuWaveTime + (i * 0.55f);
+            float waveY = menuWaveAmplitude > 0f ? (1f + Mathf.Sin(phase)) * menuWaveAmplitude : 0f;
+            float tiltZ = menuMaxTiltDegrees > 0f ? Mathf.Cos(phase) * menuMaxTiltDegrees : 0f;
+
+            card.anchoredPosition = new Vector2(wrappedX, waveY);
+            card.localRotation = Quaternion.Euler(0f, 0f, tiltZ);
         }
     }
 
@@ -779,7 +862,7 @@ public class UIManager : MonoBehaviour
     {
         PlayUiClick();
         Time.timeScale = pause ? 0f : 1f;
-        ShowPauseMenu(pause);
+        if (pausePanel != null) pausePanel.enabled = pause;
     }
 
     public void OnPlayAgainClicked()
@@ -901,8 +984,8 @@ public class UIManager : MonoBehaviour
         }
         else
         {
-            bool nextMuted = PlayerPrefs.GetInt("UNO_SFX_Muted", 0) == 0;
-            PlayerPrefs.SetInt("UNO_SFX_Muted", nextMuted ? 1 : 0);
+            bool nextMuted = PlayerPrefs.GetInt(AudioManager.MutePrefKey, 0) == 0;
+            PlayerPrefs.SetInt(AudioManager.MutePrefKey, nextMuted ? 1 : 0);
             PlayerPrefs.Save();
         }
         RefreshMuteLabel();
@@ -912,7 +995,7 @@ public class UIManager : MonoBehaviour
     {
         if (muteButtonText == null) return;
         var audio = GetAudioManager();
-        bool isMuted = audio != null ? audio.IsMuted : PlayerPrefs.GetInt("UNO_SFX_Muted", 0) == 1;
+        bool isMuted = audio != null ? audio.IsMuted : PlayerPrefs.GetInt(AudioManager.MutePrefKey, 0) == 1;
         muteButtonText.text = isMuted ? "SFX: OFF" : "SFX: ON";
     }
 
@@ -1197,16 +1280,6 @@ public class UIManager : MonoBehaviour
         if (player == null) return;
         GameManager.Instance.NotifyUnoCalled(player);
         SetUnoButtonActive(false);
-    }
-
-    public void ShowPauseMenu(bool show)
-    {
-        if (pausePanel != null) pausePanel.enabled = show;
-    }
-
-    public void DisplayGameOver(string winnerName)
-    {
-        DisplayGameOver(winnerName, 0, MatchMode.QuickMatch, 1, null, false);
     }
 
     public void DisplayGameOver(

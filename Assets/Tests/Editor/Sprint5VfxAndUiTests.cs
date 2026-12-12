@@ -172,6 +172,85 @@ namespace UNOCardGame.Tests.EditMode
             }
         }
 
+        [Test]
+        public void UIManager_MenuScroll_StepAndDynamicSpeedControl_MovesSmoothlyAndWraps()
+        {
+            var (ui, cards) = CreateMenuScrollHarness(cardCount: 4, step: 200f);
+            ui.SetMenuScrollWave(0f, 0f, 0f);
+            ui.SetMenuScrollSpeed(100f, immediate: true);
+
+            ui.StepMenuScroll(0.5f); // +50px
+            Assert.AreEqual(50f, cards[0].anchoredPosition.x, 0.01f);
+            Assert.AreEqual(250f, cards[1].anchoredPosition.x, 0.01f);
+            Assert.AreEqual(-350f, cards[2].anchoredPosition.x, 0.01f); // wrapped smoothly from +450 to -350
+
+            ui.SetMenuScrollSpeedMultiplier(2f, immediate: false);
+            ui.StepMenuScroll(0.1f); // ramps toward 200 (100 + 360*0.1 = 136)
+            Assert.Greater(ui.MenuScrollSpeed, 100f);
+            Assert.LessOrEqual(ui.MenuScrollSpeed, 200f);
+            Assert.AreEqual(200f, ui.TargetMenuScrollSpeed, 0.01f);
+
+            ui.PauseMenuScroll(true, immediate: true);
+            float frozenX = cards[0].anchoredPosition.x;
+            ui.StepMenuScroll(0.5f);
+            Assert.AreEqual(0f, ui.MenuScrollSpeed, 0.01f);
+            Assert.AreEqual(frozenX, cards[0].anchoredPosition.x, 0.001f);
+
+            ui.PauseMenuScroll(false, immediate: true);
+            ui.SetMenuScrollSpeedMultiplier(1f, immediate: true);
+            ui.SetMenuScrollSpeed(-120f, immediate: true);
+            ui.StepMenuScroll(0.25f); // -30px reverse
+            Assert.AreEqual(frozenX - 30f, cards[0].anchoredPosition.x, 0.05f);
+        }
+
+        [Test]
+        public void UIManager_MenuScrollWave_AppliesSmoothVerticalBobAndTilt()
+        {
+            var (ui, cards) = CreateMenuScrollHarness(cardCount: 4, step: 200f);
+            ui.SetMenuScrollWave(6f, 2f, 2.5f);
+            ui.SetMenuScrollSpeed(80f, immediate: true);
+
+            ui.StepMenuScroll(0.35f);
+
+            foreach (RectTransform card in cards)
+            {
+                Assert.GreaterOrEqual(card.anchoredPosition.y, -0.01f);
+                Assert.LessOrEqual(card.anchoredPosition.y, 12.01f);
+
+                float zAngle = Mathf.DeltaAngle(0f, card.localEulerAngles.z);
+                Assert.LessOrEqual(Mathf.Abs(zAngle), 2.51f);
+            }
+        }
+
+        private (UIManager ui, List<RectTransform> cards) CreateMenuScrollHarness(int cardCount, float step)
+        {
+            var host = new GameObject("MenuScrollTestUI", typeof(RectTransform));
+            createdObjects.Add(host);
+            var ui = host.AddComponent<UIManager>();
+
+            var cards = new List<RectTransform>();
+            for (int i = 0; i < cardCount; i++)
+            {
+                var cardGo = new GameObject($"ScrollCard_{i}", typeof(RectTransform));
+                cardGo.transform.SetParent(host.transform, false);
+                createdObjects.Add(cardGo);
+                cards.Add(cardGo.GetComponent<RectTransform>());
+            }
+
+            SetPrivateField(ui, "scrollingCards", cards);
+            SetPrivateField(ui, "menuCardStep", step);
+            SetPrivateField(ui, "menuScrollSpan", cardCount * step);
+            SetPrivateField(ui, "scrollOffset", 0f);
+            return (ui, cards);
+        }
+
+        private static void SetPrivateField(object target, string fieldName, object value)
+        {
+            var field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, $"Missing private field '{fieldName}' on {target.GetType().Name}");
+            field.SetValue(target, value);
+        }
+
         private static void AssertColorClose(Color expected, Color actual)
         {
             Assert.AreEqual(expected.r, actual.r, 0.01f);

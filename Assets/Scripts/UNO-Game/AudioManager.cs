@@ -6,7 +6,7 @@ public class AudioManager : MonoBehaviour
     public static AudioManager Instance { get; private set; }
 
     private const int SampleRate = 44100;
-    private const string MutePrefKey = "UNO_SFX_Muted";
+    public const string MutePrefKey = "UNO_SFX_Muted";
 
     [Header("Optional SFX Clip Overrides")]
     [SerializeField] private AudioClip cardPlayClip;
