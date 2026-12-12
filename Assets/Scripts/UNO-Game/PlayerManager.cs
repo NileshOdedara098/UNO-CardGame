@@ -26,7 +26,7 @@ public class PlayerManager : MonoBehaviour
 
     private List<IPlayer> players = new List<IPlayer>();
 
-    public List<IPlayer> Players => players;
+    public IReadOnlyList<IPlayer> Players => players;
 
     public void InitializePlayers(int numberOfAIPlayers)
     {

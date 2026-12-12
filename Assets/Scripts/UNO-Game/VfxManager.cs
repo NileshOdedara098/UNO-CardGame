@@ -63,25 +63,7 @@ public class VfxManager : MonoBehaviour
     /// </summary>
     public static Color GetUnoColor(string colorName)
     {
-        if (string.IsNullOrWhiteSpace(colorName))
-        {
-            return Colors.FromHex("FFD166");
-        }
-
-        switch (colorName.Trim().ToLowerInvariant())
-        {
-            case "red":
-                return Colors.FromHex("FF5555");
-            case "green":
-                return Colors.FromHex("55AA55");
-            case "blue":
-                return Colors.FromHex("5555FD");
-            case "yellow":
-                return Colors.FromHex("FFAA00");
-            case "wild":
-            default:
-                return Colors.FromHex("FFD166");
-        }
+        return Colors.GetUnoColor(colorName);
     }
 
     /// <summary>

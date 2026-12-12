@@ -14,12 +14,16 @@ public class CardDatabase : ScriptableObject
 
     public CardData_UNO GetCardData(int number, string color)
     {
-        return cardData.Find(c => c.number == number && c.color == color);
+        if (cardData == null) return null;
+        return cardData.Find(c => c != null && c.number == number && c.color == color);
     }
 
     public List<Card> CreateFullDeck()
     {
-        return cardData.Select(data =>
-            new Card(data.number, data.color, data.Type)).ToList();
+        if (cardData == null) return new List<Card>();
+        return cardData
+            .Where(data => data != null)
+            .Select(data => new Card(data.number, data.color, data.Type))
+            .ToList();
     }
 }

@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 
 namespace UNOCardGame.Tests.EditMode
 {
@@ -25,6 +27,7 @@ namespace UNOCardGame.Tests.EditMode
 
             typeof(VfxManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
             typeof(GameManager).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
+            Time.timeScale = 1f;
         }
 
         private VfxManager CreateVfxManager(bool invokeAwake = true)
@@ -220,6 +223,65 @@ namespace UNOCardGame.Tests.EditMode
                 float zAngle = Mathf.DeltaAngle(0f, card.localEulerAngles.z);
                 Assert.LessOrEqual(Mathf.Abs(zAngle), 2.51f);
             }
+        }
+
+        [Test]
+        public void Card_Constructor_PreservesExplicitTypeAndInfersWhenOmitted()
+        {
+            var explicitCard = new Card(0, "Red", CardType_UNO.Skip);
+            Assert.AreEqual(CardType_UNO.Skip, explicitCard.Type);
+
+            var inferredWild = new Card(13, "Wild");
+            Assert.AreEqual(CardType_UNO.Wild_ColorChange, inferredWild.Type);
+            Assert.IsTrue(inferredWild.IsWild);
+        }
+
+        [Test]
+        public void Colors_FromHex_SupportsOptionalHashAndRejectsNullOrEmpty()
+        {
+            AssertColorClose(Colors.UnoRed, Colors.FromHex("#FF5555"));
+            AssertColorClose(Colors.UnoBlue, Colors.FromHex("5555FD"));
+            Assert.Throws<FormatException>(() => Colors.FromHex(null));
+            Assert.Throws<FormatException>(() => Colors.FromHex(""));
+            Assert.Throws<FormatException>(() => Colors.FromHex("FFF"));
+        }
+
+        [Test]
+        public void CardDatabase_WithNullList_HandlesLookupsSafely()
+        {
+            var db = ScriptableObject.CreateInstance<CardDatabase>();
+            createdObjects.Add(db);
+            db.cardData = null;
+
+            Assert.IsNull(db.GetCardData(5, "Red"));
+            Assert.AreEqual(0, db.CreateFullDeck().Count);
+        }
+
+        [Test]
+        public void UIManager_OnWildColorChosen_BlockedWhenPausedOrRulesOpen()
+        {
+            var host = new GameObject("WildGuardTest", typeof(RectTransform));
+            createdObjects.Add(host);
+            var gm = host.AddComponent<GameManager>();
+            var ui = host.AddComponent<UIManager>();
+            typeof(GameManager).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(gm, null);
+
+            var rulesPanel = new GameObject("RulesModal");
+            createdObjects.Add(rulesPanel);
+            rulesPanel.SetActive(false);
+            SetPrivateField(ui, "rulesPanel", rulesPanel);
+            SetPrivateField(ui, "pendingWildCard", new Card(13, "Wild", CardType_UNO.Wild_ColorChange));
+
+            // Blocked while paused
+            Time.timeScale = 0f;
+            ui.OnWildColorChosen("Blue");
+            Assert.IsFalse(ui.HasHumanPlayerMadeMove());
+
+            // Blocked while Rules modal is open
+            Time.timeScale = 1f;
+            rulesPanel.SetActive(true);
+            ui.OnWildColorChosen("Blue");
+            Assert.IsFalse(ui.HasHumanPlayerMadeMove());
         }
 
         private (UIManager ui, List<RectTransform> cards) CreateMenuScrollHarness(int cardCount, float step)

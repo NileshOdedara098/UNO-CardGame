@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using System.Linq;
 using Random = UnityEngine.Random;
 
 public class DeckManager : MonoBehaviour
@@ -105,15 +104,13 @@ public class DeckManager : MonoBehaviour
             return null;
         }
 
-        if (GameManager.Instance == null || GameManager.Instance.CardDB == null || GameManager.Instance.GetUIManager() == null)
+        if (GameManager.Instance.GetUIManager() == null)
         {
             return null;
         }
 
-        CardData_UNO data = GameManager.Instance.CardDB.GetCardData(card.Number, card.Color);
-        if (data == null)
+        if (!TryGetCardData(card, out CardData_UNO data))
         {
-            Debug.LogError($"CardData for {card.Color} {card.Number} {card.Type} not found!");
             return null;
         }
 
@@ -130,19 +127,30 @@ public class DeckManager : MonoBehaviour
             return;
         }
 
-        if (GameManager.Instance == null || GameManager.Instance.CardDB == null)
+        if (!TryGetCardData(card, out CardData_UNO data))
         {
-            return;
-        }
-
-        CardData_UNO data = GameManager.Instance.CardDB.GetCardData(card.Number, card.Color);
-        if (data == null)
-        {
-            Debug.LogError($"CardData for {card.Color} {card.Number} {card.Type} not found!");
             return;
         }
 
         ConfigureCardView(cardObj, card, data);
+    }
+
+    private static bool TryGetCardData(Card card, out CardData_UNO data)
+    {
+        data = null;
+        if (GameManager.Instance == null || GameManager.Instance.CardDB == null)
+        {
+            return false;
+        }
+
+        data = GameManager.Instance.CardDB.GetCardData(card.Number, card.Color);
+        if (data == null)
+        {
+            Debug.LogError($"CardData for {card.Color} {card.Number} {card.Type} not found!");
+            return false;
+        }
+
+        return true;
     }
 
     private void ConfigureCardView(GameObject cardObj, Card card, CardData_UNO data)

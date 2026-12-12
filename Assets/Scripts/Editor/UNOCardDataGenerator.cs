@@ -167,7 +167,7 @@ public class UNOCardDataGenerator : EditorWindow
         // Set color tint based on card color
         card.colorTint = GetColorTint(color);
 
-        string path = Path.Combine(folderPath, $"{fileName}.asset");
+        string path = Path.Combine(folderPath, $"{fileName}.asset").Replace('\\', '/');
         AssetDatabase.CreateAsset(card, path);
         return card;
     }
@@ -175,14 +175,9 @@ public class UNOCardDataGenerator : EditorWindow
     // Helper to determine color tint
     Color GetColorTint(string color)
     {
-        return color switch
-        {
-            "Red" => Colors.FromHex("FF5555"),
-            "Green" => Colors.FromHex("55AA55"),
-            "Blue" => Colors.FromHex("5555FD"),
-            "Yellow" => Colors.FromHex("FFAA00"),
-            _ => Color.white // Wild cards use white tint
-        };
+        return string.Equals(color, "Wild", System.StringComparison.OrdinalIgnoreCase)
+            ? Color.white
+            : Colors.GetUnoColor(color);
     }
 
 }

@@ -10,9 +10,9 @@ public class TurnManager : MonoBehaviour
     public int CurrentPlayerIndex => currentPlayerIndex;
     public bool IsReverseDirection => reverseDirection;
 
-    public void Initialize(List<IPlayer> gamePlayers)
+    public void Initialize(IReadOnlyList<IPlayer> gamePlayers)
     {
-        players = gamePlayers ?? new List<IPlayer>();
+        players = gamePlayers != null ? new List<IPlayer>(gamePlayers) : new List<IPlayer>();
         currentPlayerIndex = 0;
         reverseDirection = false;
         Debug.Log("TurnManager initialized.");

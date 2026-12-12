@@ -22,7 +22,6 @@ public abstract class PlayerBase : IPlayer
 {
     public string Name { get; protected set; }
     public int CardsLeft => hand.Count;
-    public bool SkipStatus { get; set; }
     public List<Card> Hand => hand;
 
     protected List<Card> hand = new List<Card>();
@@ -99,12 +98,7 @@ public abstract class PlayerBase : IPlayer
     private static int GetColorSortOrder(Card card)
     {
         if (card == null) return 6;
-        if (string.Equals(card.Color, "Red", StringComparison.OrdinalIgnoreCase)) return 0;
-        if (string.Equals(card.Color, "Green", StringComparison.OrdinalIgnoreCase)) return 1;
-        if (string.Equals(card.Color, "Blue", StringComparison.OrdinalIgnoreCase)) return 2;
-        if (string.Equals(card.Color, "Yellow", StringComparison.OrdinalIgnoreCase)) return 3;
-        if (string.Equals(card.Color, "Wild", StringComparison.OrdinalIgnoreCase) || card.IsWild) return 4;
-        return 5;
+        return Colors.GetUnoColorSortOrder(card.Color, card.IsWild);
     }
 
     public bool CanPlayCard(Card card)

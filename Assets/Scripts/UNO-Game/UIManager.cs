@@ -53,6 +53,7 @@ public class UIManager : MonoBehaviour
 
     [SerializeField] private Transform discardPileContainer;
     private GameObject currentDiscardCardView;
+    private GameObject fadingDiscardCardView;
 
     [SerializeField] private GameObject wildColorChooserPanel;
     [SerializeField] private Canvas pausePanel;
@@ -598,12 +599,22 @@ public class UIManager : MonoBehaviour
 
     private void ClearDiscardPileObjects()
     {
+        ReleaseCardView(fadingDiscardCardView);
+        fadingDiscardCardView = null;
+        ReleaseCardView(currentDiscardCardView);
         currentDiscardCardView = null;
         if (discardPileContainer == null) return;
         for (int i = discardPileContainer.childCount - 1; i >= 0; i--)
         {
-            Destroy(discardPileContainer.GetChild(i).gameObject);
+            ReleaseCardView(discardPileContainer.GetChild(i).gameObject);
         }
+    }
+
+    private void ReleaseCardView(GameObject cardObj)
+    {
+        if (cardObj == null) return;
+        if (cardPool != null) cardPool.ReturnCard(cardObj);
+        else Destroy(cardObj);
     }
 
     public void SetActivePlayerHighlight(IPlayer activePlayer)
@@ -638,7 +649,20 @@ public class UIManager : MonoBehaviour
     public void UpdatePlayerCardCount(IPlayer player, bool unoCalled)
     {
         if (player == null || PlayerProfiles == null) return;
-        var profile = PlayerProfiles.Find(p => p != null && p.PlayerNamesTexts != null && string.Equals(p.PlayerNamesTexts.text, player.Name, StringComparison.Ordinal));
+
+        PlayerProfiles profile = null;
+        for (int i = 0; i < PlayerProfiles.Count; i++)
+        {
+            var candidate = PlayerProfiles[i];
+            if (candidate != null &&
+                candidate.PlayerNamesTexts != null &&
+                string.Equals(candidate.PlayerNamesTexts.text, player.Name, StringComparison.Ordinal))
+            {
+                profile = candidate;
+                break;
+            }
+        }
+
         if (profile != null && profile.PlayerHandTexts != null)
         {
             bool showUnoBadge = player.CardsLeft == 1 && unoCalled;
@@ -719,37 +743,61 @@ public class UIManager : MonoBehaviour
         var deckManager = GameManager.Instance.GetDeckManager();
         if (deckManager == null) return;
 
-        GameObject oldCard = currentDiscardCardView;
-        currentDiscardCardView = deckManager.CreateCardView(topCard, discardPileContainer);
-        if (currentDiscardCardView == null)
-        {
-            Debug.LogError($"[UIManager] Could not create CardView for {topCard.Color} {topCard.Number} {topCard.Type}");
-            return;
-        }
-
         if (discardAnimationCoroutine != null)
         {
             StopCoroutine(discardAnimationCoroutine);
             discardAnimationCoroutine = null;
         }
+        ReleaseCardView(fadingDiscardCardView);
+        fadingDiscardCardView = currentDiscardCardView;
+
+        if (cardPool != null)
+        {
+            currentDiscardCardView = cardPool.GetCard(discardPileContainer);
+            if (currentDiscardCardView != null)
+            {
+                deckManager.ConfigureCardView(currentDiscardCardView, topCard);
+                var cardUI = currentDiscardCardView.GetComponent<Card_UI>();
+                if (cardUI != null)
+                {
+                    if (cardUI.CoverImageRef != null) cardUI.CoverImageRef.enabled = false;
+                    if (cardUI.CardButtonRef != null) cardUI.CardButtonRef.enabled = false;
+                }
+            }
+        }
+        else
+        {
+            currentDiscardCardView = deckManager.CreateCardView(topCard, discardPileContainer);
+        }
+
+        if (currentDiscardCardView == null)
+        {
+            Debug.LogError($"[UIManager] Could not create CardView for {topCard.Color} {topCard.Number} {topCard.Type}");
+            ReleaseCardView(fadingDiscardCardView);
+            fadingDiscardCardView = null;
+            return;
+        }
+
         if (gameObject.activeInHierarchy)
         {
-            discardAnimationCoroutine = StartCoroutine(PlayDiscardAnimation(currentDiscardCardView));
+            discardAnimationCoroutine = StartCoroutine(PlayDiscardAnimation(currentDiscardCardView, fadingDiscardCardView));
         }
         else
         {
             currentDiscardCardView.transform.localScale = Vector3.one;
-        }
-
-        if (oldCard != null)
-        {
-            Destroy(oldCard, 1f);
+            ReleaseCardView(fadingDiscardCardView);
+            fadingDiscardCardView = null;
         }
     }
 
-    private IEnumerator PlayDiscardAnimation(GameObject cardView)
+    private IEnumerator PlayDiscardAnimation(GameObject cardView, GameObject previousCardView)
     {
-        if (cardView == null) yield break;
+        if (cardView == null)
+        {
+            ReleaseCardView(previousCardView);
+            if (ReferenceEquals(fadingDiscardCardView, previousCardView)) fadingDiscardCardView = null;
+            yield break;
+        }
 
         cardView.transform.localScale = Vector3.zero;
         const float duration = 0.28f;
@@ -757,7 +805,7 @@ public class UIManager : MonoBehaviour
 
         while (elapsed < duration)
         {
-            if (cardView == null) yield break;
+            if (cardView == null) break;
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
             // Smooth ease-out-back overshoot: 0 -> 1.08 -> 1.0
@@ -772,6 +820,12 @@ public class UIManager : MonoBehaviour
         if (cardView != null)
         {
             cardView.transform.localScale = Vector3.one;
+        }
+
+        ReleaseCardView(previousCardView);
+        if (ReferenceEquals(fadingDiscardCardView, previousCardView))
+        {
+            fadingDiscardCardView = null;
         }
         discardAnimationCoroutine = null;
     }
@@ -793,8 +847,8 @@ public class UIManager : MonoBehaviour
 
     public void OnWildColorChosen(string chosenColor)
     {
+        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || pendingWildCard == null) return;
         if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(false);
-        if (GameManager.Instance == null || pendingWildCard == null) return;
 
         var turnManager = GameManager.Instance.GetTurnManager();
         var currentPlayer = turnManager != null ? turnManager.GetCurrentPlayer() as HumanPlayer : null;
@@ -908,35 +962,7 @@ public class UIManager : MonoBehaviour
 
         PlayUiClick();
         human.SortHand();
-
-        bool isHumansTurn = ReferenceEquals(turnManager.GetCurrentPlayer(), human);
-        if (!isHumansTurn || humanPlayerMadeMove)
-        {
-            UpdatePlayerHandDisplay(human);
-            DisablePlayerHand();
-            return;
-        }
-
-        if (GameManager.Instance.PendingDrawCount > 0)
-        {
-            if (human.HasStackableCard(GameManager.Instance.pendingPenaltyType, GameManager.Instance.ActiveStackingRule))
-            {
-                UpdatePlayerHandDisplay(human, GameManager.Instance.pendingPenaltyType);
-            }
-            else
-            {
-                UpdatePlayerHandDisplay(human);
-                DisablePlayerHand();
-            }
-        }
-        else if (human.HasDrawnThisTurn && human.DrawnPlayableCard != null)
-        {
-            UpdatePlayerHandDisplay(human, null, human.DrawnPlayableCard);
-        }
-        else
-        {
-            UpdatePlayerHandDisplay(human);
-        }
+        GameManager.Instance.RefreshHumanHandDisplay(human);
     }
 
     public void OnReturnHomeClicked()
@@ -1073,31 +1099,8 @@ public class UIManager : MonoBehaviour
     {
         if (activeColorIndicator == null) return;
 
-        bool hasValidColor = true;
-        switch (colorName)
-        {
-            case "Red":
-                activeColorIndicator.color = new Color(0.89f, 0.22f, 0.21f, 1f);
-                activeColorIndicator.enabled = true;
-                break;
-            case "Blue":
-                activeColorIndicator.color = new Color(0.12f, 0.53f, 0.90f, 1f);
-                activeColorIndicator.enabled = true;
-                break;
-            case "Green":
-                activeColorIndicator.color = new Color(0.26f, 0.63f, 0.28f, 1f);
-                activeColorIndicator.enabled = true;
-                break;
-            case "Yellow":
-                activeColorIndicator.color = new Color(0.99f, 0.85f, 0.21f, 1f);
-                activeColorIndicator.enabled = true;
-                break;
-            default:
-                hasValidColor = false;
-                activeColorIndicator.color = Color.white;
-                activeColorIndicator.enabled = false;
-                break;
-        }
+        activeColorIndicator.color = Colors.GetUnoIndicatorColor(colorName, out bool hasValidColor);
+        activeColorIndicator.enabled = hasValidColor;
 
         if (hasValidColor && !string.Equals(lastActiveColor, colorName, StringComparison.Ordinal))
         {

@@ -99,6 +99,15 @@ public class GameManager : MonoBehaviour
         else Instance = this;
     }
 
+    private void OnDestroy()
+    {
+        StopAllCoroutines();
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
     #endregion
 
     #region Game Management Methods
@@ -295,10 +304,10 @@ public class GameManager : MonoBehaviour
             Debug.LogWarning("Using fallback starting card");
         }
 
-        deckManager.DiscardCard(firstDiscardCard);
+        deckManager?.DiscardCard(firstDiscardCard);
         CurrentColor = firstDiscardCard.Color;
-        uiManager.UpdateDiscardPileDisplay(firstDiscardCard);
-        uiManager.UpdateActiveColorIndicator(CurrentColor);
+        uiManager?.UpdateDiscardPileDisplay(firstDiscardCard);
+        uiManager?.UpdateActiveColorIndicator(CurrentColor);
 
         // Initialize UNO tracking
         unoCalled.Clear();
@@ -327,7 +336,7 @@ public class GameManager : MonoBehaviour
         if (skipNextPlayer)
         {
             Debug.Log($"{currentPlayer.Name} is skipped this turn.");
-            uiManager.DisplayDialogue($"{currentPlayer.Name} is skipped!");
+            uiManager?.DisplayDialogue($"{currentPlayer.Name} is skipped!");
             skipNextPlayer = false;
             turnManager.NextTurn();
             yield return new WaitForSeconds(0.5f);
@@ -338,35 +347,35 @@ public class GameManager : MonoBehaviour
         string turnPrompt = string.Equals(currentPlayer.Name, "You", System.StringComparison.Ordinal)
             ? "Your turn!"
             : $"It's {currentPlayer.Name}'s turn!";
-        uiManager.DisplayDialogue(turnPrompt);
-        uiManager.UpdateActiveColorIndicator(CurrentColor);
-        uiManager.SetEndTurnButtonActive(false);
-        uiManager.HidePenaltyChoicePanel();
+        uiManager?.DisplayDialogue(turnPrompt);
+        uiManager?.UpdateActiveColorIndicator(CurrentColor);
+        uiManager?.SetEndTurnButtonActive(false);
+        uiManager?.HidePenaltyChoicePanel();
 
         // Human vs AI turn setup
         if (currentPlayer is HumanPlayer human)
         {
             human.ResetTurnState();
-            uiManager.SetHumanPlayerMadeMove(false);
-            uiManager.UpdatePlayerHandDisplay(human);
-            uiManager.SetDrawDeckButtonInteractable(pendingDrawCount == 0);
+            uiManager?.SetHumanPlayerMadeMove(false);
+            uiManager?.UpdatePlayerHandDisplay(human);
+            uiManager?.SetDrawDeckButtonInteractable(pendingDrawCount == 0);
 
             if (human.CardsLeft >= 2)
             {
                 unoCalled[human] = false;
                 bool showPreCallUno = human.CardsLeft == 2 && human.GetPlayableCards().Count > 0;
-                uiManager.SetUnoButtonActive(showPreCallUno);
+                uiManager?.SetUnoButtonActive(showPreCallUno);
             }
             else
             {
-                uiManager.SetUnoButtonActive(false);
+                uiManager?.SetUnoButtonActive(false);
             }
         }
         else
         {
-            uiManager.SetUnoButtonActive(false);
-            uiManager.SetDrawDeckButtonInteractable(false);
-            uiManager.DisablePlayerHand();
+            uiManager?.SetUnoButtonActive(false);
+            uiManager?.SetDrawDeckButtonInteractable(false);
+            uiManager?.DisablePlayerHand();
         }
 
         currentPlayer.TakeTurn();
@@ -374,7 +383,7 @@ public class GameManager : MonoBehaviour
         // Wait for player action
         if (currentPlayer is HumanPlayer)
         {
-            while (!uiManager.HasHumanPlayerMadeMove())
+            while (uiManager != null && !uiManager.HasHumanPlayerMadeMove())
             {
                 if (currentState == GameState.GameOver) yield break;
                 yield return null;
@@ -389,9 +398,9 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        uiManager.DisablePlayerHand();
-        uiManager.SetDrawDeckButtonInteractable(false);
-        uiManager.SetEndTurnButtonActive(false);
+        uiManager?.DisablePlayerHand();
+        uiManager?.SetDrawDeckButtonInteractable(false);
+        uiManager?.SetEndTurnButtonActive(false);
 
         // Check win condition
         if (currentState == GameState.GameOver || currentPlayer.CardsLeft == 0)
@@ -608,13 +617,16 @@ public class GameManager : MonoBehaviour
         if (target == null) return;
 
         int drawTotal = pendingDrawCount;
-        uiManager.DisplayDialogue($"{target.Name} draws {drawTotal} cards!");
+        uiManager?.DisplayDialogue($"{target.Name} draws {drawTotal} cards!");
         ActiveAudio?.PlayPenalty();
         ActiveVfx?.PlayPenaltyImpact(drawTotal);
-        for (int i = 0; i < drawTotal; i++)
+        if (deckManager != null)
         {
-            Card drawn = deckManager.DrawCard();
-            if (drawn != null) target.AddCard(drawn);
+            for (int i = 0; i < drawTotal; i++)
+            {
+                Card drawn = deckManager.DrawCard();
+                if (drawn != null) target.AddCard(drawn);
+            }
         }
 
         pendingDrawCount = 0;
@@ -707,10 +719,10 @@ public class GameManager : MonoBehaviour
 
         CurrentColor = chosenColor;
         string cardType = card.Type == CardType_UNO.Number ? $"{card.Color} {card.Number}" : $"{card.Color} {card.Type}";
-        uiManager.DisplayDialogue($"{player.Name} played {cardType}");
-        deckManager.DiscardCard(card);
-        uiManager.UpdateDiscardPileDisplay(card);
-        uiManager.UpdateActiveColorIndicator(CurrentColor);
+        uiManager?.DisplayDialogue($"{player.Name} played {cardType}");
+        deckManager?.DiscardCard(card);
+        uiManager?.UpdateDiscardPileDisplay(card);
+        uiManager?.UpdateActiveColorIndicator(CurrentColor);
         ActiveAudio?.PlayCard();
         ActiveVfx?.PlayCardBurst(card.Color);
         ApplyCardEffect(player, card);
@@ -723,8 +735,8 @@ public class GameManager : MonoBehaviour
 
         if (player is HumanPlayer)
         {
-            uiManager.UpdatePlayerHandDisplay(player);
-            uiManager.DisablePlayerHand();
+            uiManager?.UpdatePlayerHandDisplay(player);
+            uiManager?.DisablePlayerHand();
         }
 
         if (player.CardsLeft == 0)
@@ -774,21 +786,21 @@ public class GameManager : MonoBehaviour
         {
             case CardType_UNO.Skip:
                 skipNextPlayer = true;
-                uiManager.DisplayDialogue($"{player.Name} skipped next player!");
+                uiManager?.DisplayDialogue($"{player.Name} skipped next player!");
                 ActiveAudio?.PlaySkip();
                 break;
 
             case CardType_UNO.Reverse:
-                if (playerManager.Players.Count == 2)
+                if (playerManager != null && playerManager.Players.Count == 2)
                 {
                     skipNextPlayer = true; // Acts as skip in 2-player
-                    uiManager.DisplayDialogue($"{player.Name} skipped next player!");
+                    uiManager?.DisplayDialogue($"{player.Name} skipped next player!");
                     ActiveAudio?.PlaySkip();
                 }
                 else
                 {
                     ReverseGameDirection();
-                    uiManager.DisplayDialogue($"{player.Name} reversed direction!");
+                    uiManager?.DisplayDialogue($"{player.Name} reversed direction!");
                     ActiveAudio?.PlayReverse();
                 }
                 break;
@@ -796,17 +808,17 @@ public class GameManager : MonoBehaviour
             case CardType_UNO.DrawTwo:
                 pendingDrawCount = pendingDrawCount > 0 ? pendingDrawCount + 2 : 2;
                 pendingPenaltyType = CardType_UNO.DrawTwo;
-                uiManager.DisplayDialogue($"{player.Name} added +2 cards to draw pile!");
+                uiManager?.DisplayDialogue($"{player.Name} added +2 cards to draw pile!");
                 break;
 
             case CardType_UNO.Wild_ColorChange:
-                uiManager.DisplayDialogue($"{player.Name} chose {CurrentColor}!");
+                uiManager?.DisplayDialogue($"{player.Name} chose {CurrentColor}!");
                 break;
 
             case CardType_UNO.Wild_DrawFour:
                 pendingDrawCount = pendingDrawCount > 0 ? pendingDrawCount + 4 : 4;
                 pendingPenaltyType = CardType_UNO.Wild_DrawFour;
-                uiManager.DisplayDialogue($"{player.Name} chose {CurrentColor} (+4)!");
+                uiManager?.DisplayDialogue($"{player.Name} chose {CurrentColor} (+4)!");
                 break;
         }
     }
@@ -826,16 +838,54 @@ public class GameManager : MonoBehaviour
 
     public void ReverseGameDirection()
     {
+        if (turnManager == null) return;
         turnManager.ReverseDirection();
-        uiManager.ShowDirectionIndicator(turnManager.IsReverseDirection);
+        uiManager?.ShowDirectionIndicator(turnManager.IsReverseDirection);
     }
 
     public void SetWildColor(string color)
     {
         CurrentColor = color;
-        uiManager.UpdateActiveColorIndicator(CurrentColor);
-        uiManager.DisplayDialogue($"Wild color set to {color}!");
+        uiManager?.UpdateActiveColorIndicator(CurrentColor);
+        uiManager?.DisplayDialogue($"Wild color set to {color}!");
         ActiveVfx?.PlayWildColorWave(CurrentColor);
+    }
+
+    /// <summary>
+    /// Refreshes the human player's hand view consistent with current turn/penalty/drawn state.
+    /// </summary>
+    public void RefreshHumanHandDisplay(HumanPlayer human)
+    {
+        if (human == null || uiManager == null) return;
+
+        bool isHumansTurn = turnManager != null && ReferenceEquals(turnManager.GetCurrentPlayer(), human);
+        if (!isHumansTurn || uiManager.HasHumanPlayerMadeMove())
+        {
+            uiManager.UpdatePlayerHandDisplay(human);
+            uiManager.DisablePlayerHand();
+            return;
+        }
+
+        if (pendingDrawCount > 0)
+        {
+            if (human.HasStackableCard(pendingPenaltyType, activeStackingRule))
+            {
+                uiManager.UpdatePlayerHandDisplay(human, pendingPenaltyType);
+            }
+            else
+            {
+                uiManager.UpdatePlayerHandDisplay(human);
+                uiManager.DisablePlayerHand();
+            }
+        }
+        else if (human.HasDrawnThisTurn && human.DrawnPlayableCard != null)
+        {
+            uiManager.UpdatePlayerHandDisplay(human, null, human.DrawnPlayableCard);
+        }
+        else
+        {
+            uiManager.UpdatePlayerHandDisplay(human);
+        }
     }
 
     #endregion

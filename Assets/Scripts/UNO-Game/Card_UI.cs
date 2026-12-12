@@ -35,61 +35,75 @@ public class Card_UI : MonoBehaviour
     Sprite middleImageSprite = null)
     {
         // Set background image
-        if (cardBgImage != null)
+        if (cardBgImage != null && cardBgImageRef != null)
         {
-            this.cardBgImageRef.sprite = cardBgImage;
+            cardBgImageRef.sprite = cardBgImage;
         }
 
         // Set middle image
-        if (middleImageSprite != null)
+        if (cardMiddleImage != null)
         {
-            cardMiddleImage.sprite = middleImageSprite;
-            cardMiddleImage.rectTransform.sizeDelta = middleImageSizeDelta;
-            cardMiddleImage.enabled = true;
-        }
-        else
-        {
-            cardMiddleImage.enabled = false;
-        }
+            if (middleImageSprite != null)
+            {
+                cardMiddleImage.sprite = middleImageSprite;
+                cardMiddleImage.rectTransform.sizeDelta = middleImageSizeDelta;
+                cardMiddleImage.enabled = true;
+            }
+            else
+            {
+                cardMiddleImage.enabled = false;
+            }
 
-        cardMiddleImage.color = middleImageColor;
+            cardMiddleImage.color = middleImageColor;
+        }
 
         // Handle corner display: Images have priority over text
         bool useCornerImages = cornerImage != null;
 
         // Set corner images
-        foreach (var img in cardImages)
+        if (cardImages != null)
         {
-            if (useCornerImages)
+            foreach (var img in cardImages)
             {
-                img.sprite = cornerImage;
-                img.color = Color.white;
-                img.enabled = true;
-            }
-            else
-            {
-                img.enabled = false;
+                if (img == null) continue;
+                if (useCornerImages)
+                {
+                    img.sprite = cornerImage;
+                    img.color = Color.white;
+                    img.enabled = true;
+                }
+                else
+                {
+                    img.enabled = false;
+                }
             }
         }
 
         // Set corner texts
-        foreach (var text in cardNumberTexts)
+        if (cardNumberTexts != null)
         {
-            if (!useCornerImages && !string.IsNullOrEmpty(cornerText))
+            foreach (var text in cardNumberTexts)
             {
-                text.text = cornerText;
-                text.enabled = true;
-            }
-            else
-            {
-                text.enabled = false;
+                if (text == null) continue;
+                if (!useCornerImages && !string.IsNullOrEmpty(cornerText))
+                {
+                    text.text = cornerText;
+                    text.enabled = true;
+                }
+                else
+                {
+                    text.enabled = false;
+                }
             }
         }
 
         // Set middle text
-        cardMiddleText.text = middleText;
-        cardMiddleText.color = middleImageColor;
-        cardMiddleText.enabled = !string.IsNullOrEmpty(middleText);
+        if (cardMiddleText != null)
+        {
+            cardMiddleText.text = middleText;
+            cardMiddleText.color = middleImageColor;
+            cardMiddleText.enabled = !string.IsNullOrEmpty(middleText);
+        }
     }
 
     public void OnClickPlayCard()
@@ -117,31 +131,32 @@ public class Card
 {
     public int Number { get; private set; }
     public string Color { get; private set; }
-    public CardType_UNO Type
-    {
-        get
-        {
-            // Only 13 and 14 are wild cards
-            return Number switch
-            {
-                10 => CardType_UNO.Skip,
-                11 => CardType_UNO.Reverse,
-                12 => CardType_UNO.DrawTwo,
-                13 => CardType_UNO.Wild_ColorChange,
-                14 => CardType_UNO.Wild_DrawFour,
-                _ => CardType_UNO.Number
-            };
-        }
-        private set { }
-    }
+    public CardType_UNO Type { get; private set; }
     public bool IsWild => Type == CardType_UNO.Wild_ColorChange || Type == CardType_UNO.Wild_DrawFour;
+
+    public Card(int number, string color) : this(number, color, InferTypeFromNumber(number))
+    {
+    }
 
     public Card(int number, string color, CardType_UNO type)
     {
         Number = number;
         Color = color;
         Type = type;
-    }   
+    }
+
+    public static CardType_UNO InferTypeFromNumber(int number)
+    {
+        return number switch
+        {
+            10 => CardType_UNO.Skip,
+            11 => CardType_UNO.Reverse,
+            12 => CardType_UNO.DrawTwo,
+            13 => CardType_UNO.Wild_ColorChange,
+            14 => CardType_UNO.Wild_DrawFour,
+            _ => CardType_UNO.Number
+        };
+    }
 }
 
 public enum CardType_UNO

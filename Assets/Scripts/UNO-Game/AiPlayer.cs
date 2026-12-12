@@ -150,14 +150,7 @@ public class AiPlayer : PlayerBase
 
     public string ChooseMostCommonColor()
     {
-        var topColor = Hand
-            .Where(c => c != null && !c.IsWild && !string.IsNullOrEmpty(c.Color))
-            .GroupBy(c => c.Color)
-            .Select(g => new { Color = g.Key, Count = g.Count() })
-            .OrderByDescending(x => x.Count)
-            .FirstOrDefault();
-
-        return topColor?.Color ?? "Red";
+        return SelectPreferredHandColor(preferHighPointAndAvoidActive: false);
     }
 
     public string ChooseWildColor()
@@ -168,22 +161,32 @@ public class AiPlayer : PlayerBase
                 return WildColors[UnityEngine.Random.Range(0, WildColors.Length)];
 
             case AiDifficulty.Tactical:
-                string activeColor = GameManager.Instance != null ? GameManager.Instance.CurrentColor : string.Empty;
-                var bestGroup = Hand
-                    .Where(c => c != null && !c.IsWild && !string.IsNullOrEmpty(c.Color))
-                    .GroupBy(c => c.Color)
-                    .OrderByDescending(g => g.Count())
-                    .ThenByDescending(g => g.Sum(RuleEngine.GetCardPoints))
-                    .ThenBy(g => string.Equals(g.Key, activeColor, StringComparison.Ordinal) ? 1 : 0)
-                    .ThenBy(g => g.Key, StringComparer.Ordinal)
-                    .FirstOrDefault();
-
-                return bestGroup?.Key ?? "Red";
+                return SelectPreferredHandColor(preferHighPointAndAvoidActive: true);
 
             case AiDifficulty.Standard:
             default:
                 return ChooseMostCommonColor();
         }
+    }
+
+    private string SelectPreferredHandColor(bool preferHighPointAndAvoidActive)
+    {
+        var groups = Hand
+            .Where(c => c != null && !c.IsWild && !string.IsNullOrEmpty(c.Color))
+            .GroupBy(c => c.Color)
+            .OrderByDescending(g => g.Count());
+
+        if (!preferHighPointAndAvoidActive)
+        {
+            return groups.FirstOrDefault()?.Key ?? "Red";
+        }
+
+        string activeColor = GameManager.Instance != null ? GameManager.Instance.CurrentColor : string.Empty;
+        return groups
+            .ThenByDescending(g => g.Sum(RuleEngine.GetCardPoints))
+            .ThenBy(g => string.Equals(g.Key, activeColor, StringComparison.Ordinal) ? 1 : 0)
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .FirstOrDefault()?.Key ?? "Red";
     }
 
     public float GetWildDrawFourChallengeProbability(int blufferCardsLeft)

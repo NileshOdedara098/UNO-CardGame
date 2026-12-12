@@ -8,21 +8,7 @@ public class CardData_UNO : ScriptableObject
     public Sprite sprite;    
     public Color colorTint;    
     
-    public CardType_UNO Type
-    {
-        get
-        {
-            return number switch
-            {
-                10 => CardType_UNO.Skip,
-                11 => CardType_UNO.Reverse,
-                12 => CardType_UNO.DrawTwo,
-                13 => CardType_UNO.Wild_ColorChange,
-                14 => CardType_UNO.Wild_DrawFour,
-                _ => CardType_UNO.Number
-            };
-        }
-    }
+    public CardType_UNO Type => Card.InferTypeFromNumber(number);
     
     public string CornerDisplay
     {
