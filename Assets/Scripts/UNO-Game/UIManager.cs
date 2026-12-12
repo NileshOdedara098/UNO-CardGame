@@ -13,6 +13,19 @@ public class PlayerProfiles
     public TMP_Text PlayerHandTexts;
 }
 
+[Serializable]
+public class EndScreenStandingCard
+{
+    public GameObject CardRoot;
+    public Image BorderImage;
+    public Image BackgroundImage;
+    public Image RankBadgeImage;
+    public TMP_Text RankText;
+    public Image AvatarImage;
+    public TMP_Text PlayerNameText;
+    public TMP_Text ScoreText;
+}
+
 public class UIManager : MonoBehaviour
 {
 
@@ -83,6 +96,7 @@ public class UIManager : MonoBehaviour
     [SerializeField] private GameObject penaltyChoicePanel;
     [SerializeField] private Button acceptPenaltyButton;
     [SerializeField] private Button challengeWildFourButton;
+    [SerializeField] private Button stackPenaltyButton;
     [SerializeField] private TMP_Text penaltyPromptText;
 
     [Header("Sprint 3 Setup & Gameplay UI")]
@@ -97,8 +111,23 @@ public class UIManager : MonoBehaviour
     [SerializeField] private GameObject rulesPanel;
     [SerializeField] private TMP_Text muteButtonText;
 
+    [Header("Concept 3 End Screen Standings")]
+    [SerializeField] private GridLayoutGroup endScreenStandingsGrid;
+    [SerializeField] private List<EndScreenStandingCard> endScreenStandingCards = new List<EndScreenStandingCard>();
+    [SerializeField] private Sprite crownAvatarSprite;
+    [SerializeField] private Sprite humanAvatarSprite;
+    [SerializeField] private Sprite botAvatarSprite;
+
     private static readonly Color ActiveTurnNameColor = new Color(1f, 0.85f, 0.25f, 1f);
     private static readonly Color UnoBadgeGoldColor = new Color(1f, 209f / 255f, 102f / 255f, 1f);
+    private static readonly Color EndGoldColor = Colors.FromHex("FACC15");
+    private static readonly Color EndGoldFillColor = Colors.FromHex("2D2618");
+    private static readonly Color EndSteelBorderColor = Colors.FromHex("3B4F73");
+    private static readonly Color EndNavyFillColor = Colors.FromHex("162238");
+    private static readonly Color EndSlateBadgeColor = Colors.FromHex("24324D");
+    private static readonly Color EndDarkInkColor = Colors.FromHex("0F172A");
+    private static readonly Color EndLightSlateColor = Colors.FromHex("CBD5E1");
+    private static readonly Color EndIceSlateColor = Colors.FromHex("E2E8F0");
 
     private PenaltyStackingRule selectedStackingRule = PenaltyStackingRule.Matching;
     private MatchMode selectedMatchMode = MatchMode.QuickMatch;
@@ -840,7 +869,11 @@ public class UIManager : MonoBehaviour
         SetDrawDeckButtonInteractable(false);
         HidePenaltyChoicePanel();
         pendingWildCard = card;
-        if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(true);
+        if (wildColorChooserPanel != null)
+        {
+            wildColorChooserPanel.transform.SetAsLastSibling();
+            wildColorChooserPanel.SetActive(true);
+        }
     }
 
     public void OnWildColorChosen(string chosenColor)
@@ -897,6 +930,7 @@ public class UIManager : MonoBehaviour
     public void OnAcceptPenaltyClicked()
     {
         if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        PlayUiClick();
         HidePenaltyChoicePanel();
         DisablePlayerHand();
         GameManager.Instance.OnHumanAcceptPenalty();
@@ -905,9 +939,18 @@ public class UIManager : MonoBehaviour
     public void OnChallengeWildFourClicked()
     {
         if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        PlayUiClick();
         HidePenaltyChoicePanel();
         DisablePlayerHand();
         GameManager.Instance.OnHumanChallengeWildFour();
+    }
+
+    public void OnStackPenaltyClicked()
+    {
+        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        PlayUiClick();
+        HidePenaltyChoicePanel();
+        DisplayDialogue("Select a highlighted card in your hand to stack!");
     }
 
     public void OnPauseButtonClicked(bool pause)
@@ -1159,6 +1202,7 @@ public class UIManager : MonoBehaviour
         EnsurePenaltyChoiceUI();
         if (penaltyChoicePanel == null) return;
 
+        penaltyChoicePanel.transform.SetAsLastSibling();
         penaltyChoicePanel.SetActive(true);
 
         if (penaltyPromptText != null)
@@ -1178,9 +1222,26 @@ public class UIManager : MonoBehaviour
             if (btnLabel != null) btnLabel.text = $"Accept (+{penaltyAmount})";
         }
 
+        if (stackPenaltyButton != null)
+        {
+            stackPenaltyButton.gameObject.SetActive(canStack);
+        }
+
         if (challengeWildFourButton != null)
         {
             challengeWildFourButton.gameObject.SetActive(canChallenge);
+        }
+
+        Transform hintTr = FindDeepChild(penaltyChoicePanel.transform, "PenaltyActionHint");
+        if (hintTr != null)
+        {
+            var hintTmp = hintTr.GetComponent<TMP_Text>();
+            if (hintTmp != null)
+            {
+                hintTmp.text = canStack
+                    ? "Choose an action below (or Stack Card to pick from your hand)"
+                    : "Choose Accept or Challenge to resolve this penalty";
+            }
         }
     }
 
@@ -1193,8 +1254,13 @@ public class UIManager : MonoBehaviour
     {
         if (penaltyChoicePanel != null)
         {
+            if (stackPenaltyButton == null)
+            {
+                stackPenaltyButton = FindDeepChild(penaltyChoicePanel.transform, "StackPenaltyButton")?.GetComponent<Button>();
+            }
             BindRuntimeClickIfNeeded(acceptPenaltyButton, OnAcceptPenaltyClicked);
             BindRuntimeClickIfNeeded(challengeWildFourButton, OnChallengeWildFourClicked);
+            BindRuntimeClickIfNeeded(stackPenaltyButton, OnStackPenaltyClicked);
             return;
         }
 
@@ -1206,8 +1272,8 @@ public class UIManager : MonoBehaviour
         RectTransform panelRect = panelGO.GetComponent<RectTransform>();
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(520f, 180f);
-        panelRect.anchoredPosition = new Vector2(0f, 90f);
+        panelRect.sizeDelta = new Vector2(560f, 190f);
+        panelRect.anchoredPosition = new Vector2(0f, 0f);
         Image panelBg = panelGO.GetComponent<Image>();
         panelBg.color = new Color(0.08f, 0.10f, 0.14f, 0.92f);
 
@@ -1224,11 +1290,15 @@ public class UIManager : MonoBehaviour
         promptTmp.color = Color.white;
 
         acceptPenaltyButton = CreateFallbackButton(panelGO.transform, "AcceptPenaltyButton", "Accept Penalty",
-            new Vector2(-115f, -35f), new Color(0.80f, 0.24f, 0.24f, 1f));
+            new Vector2(-175f, -35f), new Color(0.80f, 0.24f, 0.24f, 1f));
         acceptPenaltyButton.onClick.AddListener(OnAcceptPenaltyClicked);
 
+        stackPenaltyButton = CreateFallbackButton(panelGO.transform, "StackPenaltyButton", "Stack Card",
+            new Vector2(0f, -35f), new Color(0.09f, 0.64f, 0.29f, 1f));
+        stackPenaltyButton.onClick.AddListener(OnStackPenaltyClicked);
+
         challengeWildFourButton = CreateFallbackButton(panelGO.transform, "ChallengeWildFourButton", "Challenge +4",
-            new Vector2(115f, -35f), new Color(0.18f, 0.52f, 0.85f, 1f));
+            new Vector2(175f, -35f), new Color(0.18f, 0.52f, 0.85f, 1f));
         challengeWildFourButton.onClick.AddListener(OnChallengeWildFourClicked);
 
         penaltyPromptText = promptTmp;
@@ -1272,6 +1342,19 @@ public class UIManager : MonoBehaviour
         if (button.onClick.GetPersistentEventCount() > 0) return;
         button.onClick.RemoveAllListeners();
         button.onClick.AddListener(action);
+    }
+
+    private static Transform FindDeepChild(Transform parent, string targetName)
+    {
+        if (parent == null || string.IsNullOrEmpty(targetName)) return null;
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            Transform child = parent.GetChild(i);
+            if (child.name == targetName) return child;
+            Transform nested = FindDeepChild(child, targetName);
+            if (nested != null) return nested;
+        }
+        return null;
     }
 
     private void OnUnoClicked()
@@ -1321,10 +1404,115 @@ public class UIManager : MonoBehaviour
             scoreboardText.text = FormatScoreboard(scores, roundPoints);
         }
 
+        UpdateEndScreenCards(winnerName, scores);
+
         if (playAgainButtonText != null)
         {
             playAgainButtonText.text = isWaitingForNextRound ? "Next Round" : "Play Again!";
         }
+    }
+
+    private void UpdateEndScreenCards(string winnerName, IReadOnlyDictionary<string, int> scores)
+    {
+        if (endScreenStandingCards == null || endScreenStandingCards.Count == 0) return;
+
+        var ranked = BuildRankedStandings(winnerName, scores);
+        int activeCount = Mathf.Min(ranked.Count, endScreenStandingCards.Count);
+
+        if (endScreenStandingsGrid != null)
+        {
+            endScreenStandingsGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            endScreenStandingsGrid.constraintCount = activeCount == 4 ? 2 : Mathf.Clamp(activeCount, 1, 3);
+        }
+
+        for (int i = 0; i < endScreenStandingCards.Count; i++)
+        {
+            EndScreenStandingCard card = endScreenStandingCards[i];
+            if (card == null || card.CardRoot == null) continue;
+
+            if (i >= activeCount)
+            {
+                card.CardRoot.SetActive(false);
+                continue;
+            }
+
+            card.CardRoot.SetActive(true);
+            var entry = ranked[i];
+            bool isTopRank = i == 0;
+            bool isHuman = string.Equals(entry.name, "You", StringComparison.Ordinal) ||
+                           !entry.name.StartsWith("AI", StringComparison.OrdinalIgnoreCase);
+
+            if (card.BorderImage != null) card.BorderImage.color = isTopRank ? EndGoldColor : EndSteelBorderColor;
+            if (card.BackgroundImage != null) card.BackgroundImage.color = isTopRank ? EndGoldFillColor : EndNavyFillColor;
+            if (card.RankBadgeImage != null) card.RankBadgeImage.color = isTopRank ? EndGoldColor : EndSlateBadgeColor;
+            if (card.RankText != null)
+            {
+                card.RankText.text = $"#{i + 1}";
+                card.RankText.color = isTopRank ? EndDarkInkColor : EndLightSlateColor;
+            }
+
+            if (card.AvatarImage != null)
+            {
+                Sprite chosen = isTopRank && crownAvatarSprite != null
+                    ? crownAvatarSprite
+                    : (isHuman && humanAvatarSprite != null ? humanAvatarSprite : botAvatarSprite);
+                card.AvatarImage.sprite = chosen;
+                card.AvatarImage.enabled = chosen != null;
+                card.AvatarImage.color = isTopRank ? EndGoldColor : (isHuman ? EndLightSlateColor : Color.white);
+            }
+
+            if (card.PlayerNameText != null)
+            {
+                card.PlayerNameText.text = entry.name;
+                card.PlayerNameText.color = isTopRank ? Color.white : EndIceSlateColor;
+            }
+
+            if (card.ScoreText != null)
+            {
+                card.ScoreText.text = $"{entry.score} pts";
+                card.ScoreText.color = isTopRank ? EndGoldColor : Color.white;
+            }
+        }
+    }
+
+    private List<(string name, int score, int order, bool isWinner)> BuildRankedStandings(
+        string winnerName,
+        IReadOnlyDictionary<string, int> scores)
+    {
+        var entries = new List<(string name, int score, int order, bool isWinner)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var playerManager = GameManager.Instance != null ? GameManager.Instance.GetPlayerManager() : null;
+        int order = 0;
+
+        if (playerManager != null && playerManager.Players != null)
+        {
+            foreach (var player in playerManager.Players)
+            {
+                if (player == null || string.IsNullOrEmpty(player.Name) || !seen.Add(player.Name)) continue;
+                int score = (scores != null && scores.TryGetValue(player.Name, out int val)) ? val : 0;
+                entries.Add((player.Name, score, order++, string.Equals(player.Name, winnerName, StringComparison.Ordinal)));
+            }
+        }
+
+        if (scores != null)
+        {
+            foreach (var kvp in scores)
+            {
+                if (string.IsNullOrEmpty(kvp.Key) || !seen.Add(kvp.Key)) continue;
+                entries.Add((kvp.Key, kvp.Value, order++, string.Equals(kvp.Key, winnerName, StringComparison.Ordinal)));
+            }
+        }
+
+        entries.Sort((a, b) =>
+        {
+            int cmp = b.score.CompareTo(a.score);
+            if (cmp != 0) return cmp;
+            cmp = b.isWinner.CompareTo(a.isWinner);
+            if (cmp != 0) return cmp;
+            return a.order.CompareTo(b.order);
+        });
+
+        return entries;
     }
 
     private string FormatScoreboard(IReadOnlyDictionary<string, int> scores, int roundPoints)

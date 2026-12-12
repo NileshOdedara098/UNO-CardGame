@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace UNOCardGame.Tests.EditMode
@@ -116,6 +118,9 @@ namespace UNOCardGame.Tests.EditMode
                 "Assets/Art/UI/uno_table_bg.png",
                 "Assets/Art/UI/uno_btn_9slice.png",
                 "Assets/Art/UI/color_orb.png",
+                "Assets/Art/UI/uno_lobby_panel_9slice.png",
+                "Assets/Art/UI/icon_bot_avatar.png",
+                "Assets/Art/UI/icon_crown.png",
             };
 
             foreach (string path in uiSprites)
@@ -127,6 +132,10 @@ namespace UNOCardGame.Tests.EditMode
             var btnSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/uno_btn_9slice.png");
             Assert.Greater(btnSprite.border.x, 0f, "uno_btn_9slice sprite should have a left 9-slice border.");
             Assert.Greater(btnSprite.border.z, 0f, "uno_btn_9slice sprite should have a right 9-slice border.");
+
+            var lobbySprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/uno_lobby_panel_9slice.png");
+            Assert.Greater(lobbySprite.border.x, 0f, "uno_lobby_panel_9slice sprite should have 9-slice borders.");
+            Assert.Greater(lobbySprite.border.y, 0f, "uno_lobby_panel_9slice sprite should have 9-slice borders.");
 
             string[] vfxTextures =
             {
@@ -330,6 +339,167 @@ namespace UNOCardGame.Tests.EditMode
 
             Assert.AreEqual(3, ai.CardsLeft);
             Assert.IsFalse(gm.HasCalledUno(ai), "Penalty draws raising hand above 1 card should clear stale UNO state.");
+        }
+
+        [Test]
+        public void UIManager_PenaltyChoiceModal_TogglesButtonsAndResolvesAcceptChallengeAndStack()
+        {
+            var gmHost = new GameObject("PenaltyModalGM");
+            createdObjects.Add(gmHost);
+            var gm = gmHost.AddComponent<GameManager>();
+            typeof(GameManager).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(gm, null);
+            typeof(GameManager).GetProperty("IsPenaltyChoiceOpen", BindingFlags.Instance | BindingFlags.Public)?.SetValue(gm, true);
+
+            var uiHost = new GameObject("PenaltyModalUI", typeof(RectTransform));
+            createdObjects.Add(uiHost);
+            var ui = uiHost.AddComponent<UIManager>();
+
+            var panel = new GameObject("PenaltyChoicePanel", typeof(RectTransform), typeof(Image));
+            panel.transform.SetParent(uiHost.transform, false);
+            var promptGo = new GameObject("PenaltyPromptText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            promptGo.transform.SetParent(panel.transform, false);
+            var acceptBtn = CreateTestButton(panel.transform, "AcceptPenaltyButton");
+            var stackBtn = CreateTestButton(panel.transform, "StackPenaltyButton");
+            var challengeBtn = CreateTestButton(panel.transform, "ChallengeWildFourButton");
+
+            SetPrivateField(ui, "penaltyChoicePanel", panel);
+            SetPrivateField(ui, "penaltyPromptText", promptGo.GetComponent<TMP_Text>());
+            SetPrivateField(ui, "acceptPenaltyButton", acceptBtn);
+            SetPrivateField(ui, "stackPenaltyButton", stackBtn);
+            SetPrivateField(ui, "challengeWildFourButton", challengeBtn);
+
+            ui.ShowPenaltyChoicePanel(4, canChallenge: true, canStack: true);
+            Assert.IsTrue(panel.activeSelf);
+            Assert.IsTrue(acceptBtn.gameObject.activeSelf);
+            Assert.IsTrue(stackBtn.gameObject.activeSelf);
+            Assert.IsTrue(challengeBtn.gameObject.activeSelf);
+
+            ui.ShowPenaltyChoicePanel(4, canChallenge: false, canStack: true);
+            Assert.IsFalse(challengeBtn.gameObject.activeSelf);
+            Assert.IsTrue(stackBtn.gameObject.activeSelf);
+
+            ui.ShowPenaltyChoicePanel(4, canChallenge: true, canStack: false);
+            Assert.IsTrue(challengeBtn.gameObject.activeSelf);
+            Assert.IsFalse(stackBtn.gameObject.activeSelf);
+
+            ui.OnStackPenaltyClicked();
+            Assert.IsFalse(panel.activeSelf, "Stack Card should hide blocking full-screen scrim so hand cards are clickable.");
+            Assert.IsFalse((bool)typeof(GameManager).GetField("penaltyChoiceResolved", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(gm));
+
+            ui.ShowPenaltyChoicePanel(4, canChallenge: true, canStack: false);
+            ui.OnChallengeWildFourClicked();
+            Assert.IsFalse(panel.activeSelf);
+            Assert.IsTrue((bool)typeof(GameManager).GetField("penaltyChoiceResolved", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(gm));
+            Assert.IsTrue((bool)typeof(GameManager).GetField("penaltyChallengeChosen", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(gm));
+
+            SetPrivateField(gm, "penaltyChoiceResolved", false);
+            SetPrivateField(gm, "penaltyChallengeChosen", false);
+            ui.ShowPenaltyChoicePanel(4, canChallenge: true, canStack: false);
+            ui.OnAcceptPenaltyClicked();
+            Assert.IsFalse(panel.activeSelf);
+            Assert.IsTrue((bool)typeof(GameManager).GetField("penaltyChoiceResolved", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(gm));
+            Assert.IsFalse((bool)typeof(GameManager).GetField("penaltyChallengeChosen", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(gm));
+        }
+
+        private static Button CreateTestButton(Transform parent, string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var textGo = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+            textGo.transform.SetParent(go.transform, false);
+            return go.GetComponent<Button>();
+        }
+
+        [Test]
+        public void UIManager_EndScreenStandingCards_RanksPlayersSortsScoresAndUpdatesGridColumns()
+        {
+            var uiHost = new GameObject("EndScreenTestUI", typeof(RectTransform));
+            createdObjects.Add(uiHost);
+            var ui = uiHost.AddComponent<UIManager>();
+
+            var gridGo = new GameObject("StandingsGrid", typeof(RectTransform), typeof(GridLayoutGroup));
+            gridGo.transform.SetParent(uiHost.transform, false);
+            var grid = gridGo.GetComponent<GridLayoutGroup>();
+
+            var cards = new List<EndScreenStandingCard>();
+            for (int i = 0; i < 6; i++)
+            {
+                var cardGo = new GameObject($"Card_{i}", typeof(RectTransform), typeof(Image));
+                cardGo.transform.SetParent(gridGo.transform, false);
+                var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+                fillGo.transform.SetParent(cardGo.transform, false);
+                var badgeGo = new GameObject("Badge", typeof(RectTransform), typeof(Image));
+                badgeGo.transform.SetParent(fillGo.transform, false);
+                var rankGo = new GameObject("Rank", typeof(RectTransform), typeof(TextMeshProUGUI));
+                rankGo.transform.SetParent(badgeGo.transform, false);
+                var avatarGo = new GameObject("Avatar", typeof(RectTransform), typeof(Image));
+                avatarGo.transform.SetParent(fillGo.transform, false);
+                var nameGo = new GameObject("Name", typeof(RectTransform), typeof(TextMeshProUGUI));
+                nameGo.transform.SetParent(fillGo.transform, false);
+                var scoreGo = new GameObject("Score", typeof(RectTransform), typeof(TextMeshProUGUI));
+                scoreGo.transform.SetParent(fillGo.transform, false);
+
+                cards.Add(new EndScreenStandingCard
+                {
+                    CardRoot = cardGo,
+                    BorderImage = cardGo.GetComponent<Image>(),
+                    BackgroundImage = fillGo.GetComponent<Image>(),
+                    RankBadgeImage = badgeGo.GetComponent<Image>(),
+                    RankText = rankGo.GetComponent<TMP_Text>(),
+                    AvatarImage = avatarGo.GetComponent<Image>(),
+                    PlayerNameText = nameGo.GetComponent<TMP_Text>(),
+                    ScoreText = scoreGo.GetComponent<TMP_Text>()
+                });
+            }
+
+            Sprite crown = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/icon_crown.png");
+            Sprite bot = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/icon_bot_avatar.png");
+            Sprite human = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Resources/head.png");
+
+            SetPrivateField(ui, "endScreenStandingsGrid", grid);
+            SetPrivateField(ui, "endScreenStandingCards", cards);
+            SetPrivateField(ui, "crownAvatarSprite", crown);
+            SetPrivateField(ui, "humanAvatarSprite", human);
+            SetPrivateField(ui, "botAvatarSprite", bot);
+
+            var fourScores = new Dictionary<string, int>
+            {
+                { "AI Player 2", 210 },
+                { "You", 45 },
+                { "AI Player 1", 320 },
+                { "AI Player 3", 90 }
+            };
+
+            ui.DisplayGameOver("AI Player 1", 110, MatchMode.Points500, 2, fourScores, isWaitingForNextRound: true);
+            Assert.AreEqual(2, grid.constraintCount, "4 players should lay out as a balanced 2x2 grid.");
+            Assert.IsTrue(cards[0].CardRoot.activeSelf);
+            Assert.IsTrue(cards[3].CardRoot.activeSelf);
+            Assert.IsFalse(cards[4].CardRoot.activeSelf);
+            Assert.IsFalse(cards[5].CardRoot.activeSelf);
+            Assert.AreEqual("AI Player 1", cards[0].PlayerNameText.text);
+            Assert.AreEqual("320 pts", cards[0].ScoreText.text);
+            Assert.AreEqual("#1", cards[0].RankText.text);
+            Assert.AreSame(crown, cards[0].AvatarImage.sprite);
+            Assert.AreEqual("AI Player 2", cards[1].PlayerNameText.text);
+            Assert.AreSame(bot, cards[1].AvatarImage.sprite);
+            Assert.AreEqual("You", cards[3].PlayerNameText.text);
+            Assert.AreSame(human, cards[3].AvatarImage.sprite);
+
+            var sixScores = new Dictionary<string, int>
+            {
+                { "You", 512 },
+                { "AI Player 1", 180 },
+                { "AI Player 2", 95 },
+                { "AI Player 3", 60 },
+                { "AI Player 4", 0 },
+                { "AI Player 5", 0 }
+            };
+            ui.DisplayGameOver("You", 142, MatchMode.QuickMatch, 1, sixScores, isWaitingForNextRound: false);
+            Assert.AreEqual(3, grid.constraintCount, "6 players should lay out as a 3x2 grid.");
+            Assert.IsTrue(cards[5].CardRoot.activeSelf);
+            Assert.AreEqual("You", cards[0].PlayerNameText.text);
+            Assert.AreEqual("512 pts", cards[0].ScoreText.text);
+            Assert.AreSame(crown, cards[0].AvatarImage.sprite);
         }
 
         private (UIManager ui, List<RectTransform> cards) CreateMenuScrollHarness(int cardCount, float step)
