@@ -2,7 +2,9 @@
 
 A clean, modular Unity implementation of classic **UNO** for **2–6 players** (1 human + 1–5 AI), built to showcase decoupled game architecture, Strategy-pattern AI, procedural audio, URP particle VFX, custom Editor tooling, and **112 automated tests**.
 
-> **Preview:** *Add a gameplay GIF or screenshot here (e.g., `![Gameplay Preview](docs/gameplay-preview.gif)`).*
+
+https://github.com/user-attachments/assets/cfabfd0b-b211-4dc9-80f7-0923e35cfee1
+
 
 ## Features
 
