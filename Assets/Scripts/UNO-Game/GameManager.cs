@@ -221,7 +221,7 @@ public class GameManager : MonoBehaviour
         if (Time.timeScale <= 0f) return false;
         if (pendingDrawCount > 0 || IsPenaltyChoiceOpen) return false;
         if (currentPlayer is not HumanPlayer human || human.HasDrawnThisTurn) return false;
-        if (uiManager == null || uiManager.HasHumanPlayerMadeMove() || uiManager.IsWildColorChooserOpen() || uiManager.IsRulesOpen()) return false;
+        if (uiManager == null || uiManager.HasHumanPlayerMadeMove() || uiManager.IsWildColorChooserOpen() || uiManager.IsBlockingModalOpen()) return false;
         return true;
     }
 

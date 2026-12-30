@@ -111,6 +111,14 @@ public class UIManager : MonoBehaviour
     [SerializeField] private GameObject rulesPanel;
     [SerializeField] private TMP_Text muteButtonText;
 
+    [Header("Settings Modal (UNO-005)")]
+    [SerializeField] private GameObject settingsPanel;
+    [SerializeField] private Slider sfxVolumeSlider;
+    [SerializeField] private TMP_Text sfxVolumePercentText;
+
+    private const float VolumePreviewDebounceSeconds = 0.08f;
+    private float lastVolumePreviewTime = -1f;
+
     [Header("Concept 3 End Screen Standings")]
     [SerializeField] private GridLayoutGroup endScreenStandingsGrid;
     [SerializeField] private List<EndScreenStandingCard> endScreenStandingCards = new List<EndScreenStandingCard>();
@@ -245,7 +253,7 @@ public class UIManager : MonoBehaviour
             cardPool = new CardPool(cardPrefab, 20);
         }
         UpdateSetupOptionLabels();
-        RefreshMuteLabel();
+        RefreshAudioSettingsUI();
         InitializeMenuCards();
     }
 
@@ -436,6 +444,7 @@ public class UIManager : MonoBehaviour
     public void OpenAIToggleUI()
     {
         PlayUiClick();
+        CloseOverlayModals();
         if (MainMenuUIRef != null) MainMenuUIRef.enabled = false;
         if (AISelectionUIRef != null) AISelectionUIRef.enabled = true;
         UpdateSetupOptionLabels();
@@ -554,9 +563,14 @@ public class UIManager : MonoBehaviour
             endTurnButton.gameObject.SetActive(false);
         }
 
+        if (sfxVolumeSlider != null)
+        {
+            BindRuntimeSliderIfNeeded(sfxVolumeSlider, OnSfxVolumeSliderChanged);
+        }
+
         EnsurePenaltyChoiceUI();
         HidePenaltyChoicePanel();
-        RefreshMuteLabel();
+        RefreshAudioSettingsUI();
 
         Debug.Log("UIManager Initialized.");
     }
@@ -588,6 +602,7 @@ public class UIManager : MonoBehaviour
 
         if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(false);
         if (rulesPanel != null) rulesPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(false);
         if (pausePanel != null) pausePanel.enabled = false;
         if (gameOverPanel != null) gameOverPanel.enabled = false;
         if (unoButton != null) unoButton.gameObject.SetActive(false);
@@ -750,7 +765,7 @@ public class UIManager : MonoBehaviour
                     {
                         cardUI.CardButtonRef.onClick.AddListener(() =>
                         {
-                            if (IsRulesOpen()) return;
+                            if (IsBlockingModalOpen()) return;
                             if (cardUI.CardButtonRef.interactable)
                             {
                                 cardUI.CardButtonRef.interactable = false;
@@ -878,7 +893,7 @@ public class UIManager : MonoBehaviour
 
     public void OnWildColorChosen(string chosenColor)
     {
-        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || pendingWildCard == null) return;
+        if (Time.timeScale <= 0f || IsBlockingModalOpen() || GameManager.Instance == null || pendingWildCard == null) return;
         if (wildColorChooserPanel != null) wildColorChooserPanel.SetActive(false);
 
         var turnManager = GameManager.Instance.GetTurnManager();
@@ -913,7 +928,7 @@ public class UIManager : MonoBehaviour
 
     public void OnEndTurnClicked()
     {
-        if (Time.timeScale <= 0f || GameManager.Instance == null || HasHumanPlayerMadeMove() || IsRulesOpen()) return;
+        if (Time.timeScale <= 0f || GameManager.Instance == null || HasHumanPlayerMadeMove() || IsBlockingModalOpen()) return;
 
         var currentPlayer = GameManager.Instance.GetTurnManager()?.GetCurrentPlayer() as HumanPlayer;
         if (currentPlayer == null || !currentPlayer.HasDrawnThisTurn) return;
@@ -929,7 +944,7 @@ public class UIManager : MonoBehaviour
 
     public void OnAcceptPenaltyClicked()
     {
-        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (Time.timeScale <= 0f || IsBlockingModalOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
         PlayUiClick();
         HidePenaltyChoicePanel();
         DisablePlayerHand();
@@ -938,7 +953,7 @@ public class UIManager : MonoBehaviour
 
     public void OnChallengeWildFourClicked()
     {
-        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (Time.timeScale <= 0f || IsBlockingModalOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
         PlayUiClick();
         HidePenaltyChoicePanel();
         DisablePlayerHand();
@@ -947,7 +962,7 @@ public class UIManager : MonoBehaviour
 
     public void OnStackPenaltyClicked()
     {
-        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
+        if (Time.timeScale <= 0f || IsBlockingModalOpen() || GameManager.Instance == null || !GameManager.Instance.IsPenaltyChoiceOpen) return;
         PlayUiClick();
         HidePenaltyChoicePanel();
         DisplayDialogue("Select a highlighted card in your hand to stack!");
@@ -964,6 +979,7 @@ public class UIManager : MonoBehaviour
     {
         PlayUiClick();
         Time.timeScale = 1f;
+        CloseOverlayModals();
         if (pausePanel != null) pausePanel.enabled = false;
         if (gameOverPanel != null) gameOverPanel.enabled = false;
         if (GameplayUIRef != null) GameplayUIRef.enabled = true;
@@ -983,7 +999,7 @@ public class UIManager : MonoBehaviour
     public void OnSortHandClicked()
     {
         if (Time.timeScale <= 0f || GameManager.Instance == null || !GameManager.Instance.IsMatchActive) return;
-        if (IsWildColorChooserOpen() || GameManager.Instance.IsPenaltyChoiceOpen || IsRulesOpen()) return;
+        if (IsWildColorChooserOpen() || GameManager.Instance.IsPenaltyChoiceOpen || IsBlockingModalOpen()) return;
         if (penaltyChoicePanel != null && penaltyChoicePanel.activeSelf) return;
 
         var playerManager = GameManager.Instance.GetPlayerManager();
@@ -1010,6 +1026,7 @@ public class UIManager : MonoBehaviour
     {
         PlayUiClick();
         Time.timeScale = 1f;
+        CloseOverlayModals();
         if (GameManager.Instance != null) GameManager.Instance.StopGame();
         if (pausePanel != null) pausePanel.enabled = false;
         if (gameOverPanel != null) gameOverPanel.enabled = false;
@@ -1023,6 +1040,82 @@ public class UIManager : MonoBehaviour
     public bool IsRulesOpen()
     {
         return rulesPanel != null && rulesPanel.activeSelf;
+    }
+
+    public bool IsSettingsOpen()
+    {
+        return settingsPanel != null && settingsPanel.activeSelf;
+    }
+
+    public bool IsBlockingModalOpen()
+    {
+        return IsRulesOpen() || IsSettingsOpen();
+    }
+
+    public void OnOpenSettingsClicked()
+    {
+        PlayUiClick();
+        RefreshAudioSettingsUI();
+        if (settingsPanel != null)
+        {
+            settingsPanel.transform.SetAsLastSibling();
+            settingsPanel.SetActive(true);
+        }
+    }
+
+    private void CloseOverlayModals()
+    {
+        bool flushVolume = IsSettingsOpen();
+        if (rulesPanel != null) rulesPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(false);
+        if (flushVolume) PlayerPrefs.Save();
+    }
+
+    public void OnCloseSettingsClicked()
+    {
+        PlayUiClick();
+        if (settingsPanel != null) settingsPanel.SetActive(false);
+        PlayerPrefs.Save();
+    }
+
+    public void OnSfxVolumeSliderChanged(float value)
+    {
+        var audio = GetAudioManager();
+        float clamped;
+        if (audio != null)
+        {
+            audio.SetSfxVolume(value, saveImmediately: false);
+            clamped = audio.SfxVolume;
+            if (!audio.IsMuted && Time.unscaledTime - lastVolumePreviewTime >= VolumePreviewDebounceSeconds)
+            {
+                lastVolumePreviewTime = Time.unscaledTime;
+                audio.PlayButtonClick();
+            }
+        }
+        else
+        {
+            clamped = AudioManager.ClampVolume(value);
+            PlayerPrefs.SetFloat(AudioManager.SfxVolumePrefKey, clamped);
+        }
+        UpdateSfxVolumeLabel(clamped);
+    }
+
+    public void RefreshAudioSettingsUI()
+    {
+        var audio = GetAudioManager();
+        float volume = audio != null ? audio.SfxVolume : AudioManager.GetSavedSfxVolume();
+        if (sfxVolumeSlider != null)
+        {
+            sfxVolumeSlider.SetValueWithoutNotify(volume);
+        }
+        UpdateSfxVolumeLabel(volume);
+        RefreshMuteLabel();
+    }
+
+    private void UpdateSfxVolumeLabel(float volume)
+    {
+        if (sfxVolumePercentText == null) return;
+        sfxVolumePercentText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(volume) * 100f)}%";
     }
 
     public void OnOpenRulesClicked()
@@ -1344,6 +1437,14 @@ public class UIManager : MonoBehaviour
         button.onClick.AddListener(action);
     }
 
+    private static void BindRuntimeSliderIfNeeded(Slider slider, UnityEngine.Events.UnityAction<float> action)
+    {
+        if (slider == null || action == null) return;
+        if (slider.onValueChanged.GetPersistentEventCount() > 0) return;
+        slider.onValueChanged.RemoveAllListeners();
+        slider.onValueChanged.AddListener(action);
+    }
+
     private static Transform FindDeepChild(Transform parent, string targetName)
     {
         if (parent == null || string.IsNullOrEmpty(targetName)) return null;
@@ -1359,7 +1460,7 @@ public class UIManager : MonoBehaviour
 
     private void OnUnoClicked()
     {
-        if (Time.timeScale <= 0f || IsRulesOpen() || GameManager.Instance == null || GameManager.Instance.GetTurnManager() == null) return;
+        if (Time.timeScale <= 0f || IsBlockingModalOpen() || GameManager.Instance == null || GameManager.Instance.GetTurnManager() == null) return;
         var player = GameManager.Instance.GetTurnManager().GetCurrentPlayer();
         if (player == null) return;
         GameManager.Instance.NotifyUnoCalled(player);

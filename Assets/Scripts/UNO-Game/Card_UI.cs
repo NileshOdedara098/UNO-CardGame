@@ -110,7 +110,7 @@ public class Card_UI : MonoBehaviour
     {
         if (Time.timeScale <= 0f || GameManager.Instance == null) return;
         var uiManager = GameManager.Instance.GetUIManager();
-        if (uiManager != null && uiManager.IsRulesOpen()) return;
+        if (uiManager != null && uiManager.IsBlockingModalOpen()) return;
 
         var turnManager = GameManager.Instance.GetTurnManager();
         if (turnManager == null) return;
