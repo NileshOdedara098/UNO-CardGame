@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Text.RegularExpressions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -254,5 +256,217 @@ namespace UNOCardGame.Tests.EditMode
                 forbidden,
                 $"{owner.Name} {memberDesc} must not reference UI/TMPro/MonoBehaviour type '{targetType.FullName}'.");
         }
+
+        [Test]
+        public void Scenes_HaveZeroMissingScripts()
+        {
+            var scenePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (EditorBuildSettingsScene s in EditorBuildSettings.scenes)
+            {
+                if (!string.IsNullOrEmpty(s.path) && File.Exists(s.path)) scenePaths.Add(s.path);
+            }
+
+            string[] sceneFolders = { "Assets/Scenes" };
+            foreach (string folder in sceneFolders)
+            {
+                if (!AssetDatabase.IsValidFolder(folder)) continue;
+                foreach (string guid in AssetDatabase.FindAssets("t:Scene", new[] { folder }))
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guid);
+                    if (!string.IsNullOrEmpty(path) && File.Exists(path)) scenePaths.Add(path);
+                }
+            }
+
+            if (scenePaths.Count == 0) Assert.Inconclusive("No scene files found in EditorBuildSettings or configured scene folders.");
+
+            // Inspect YAML m_Script references directly so open/dirty Editor scenes are never disturbed.
+            var nullScriptRegex = new Regex(@"^\s*m_Script:\s*\{fileID:\s*0\s*\}", RegexOptions.Compiled);
+            var guidScriptRegex = new Regex(@"^\s*m_Script:\s*\{[^}]*\bguid:\s*([0-9a-fA-F]{32})", RegexOptions.Compiled);
+            var violations = new List<string>();
+
+            foreach (string scenePath in scenePaths.OrderBy(p => p))
+            {
+                string[] lines = File.ReadAllLines(scenePath);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (nullScriptRegex.IsMatch(lines[i]))
+                    {
+                        violations.Add($"{scenePath}:{i + 1}: null m_Script reference ({{fileID: 0}})");
+                        continue;
+                    }
+
+                    Match m = guidScriptRegex.Match(lines[i]);
+                    if (m.Success)
+                    {
+                        string scriptGuid = m.Groups[1].Value;
+                        if (string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(scriptGuid)))
+                        {
+                            violations.Add($"{scenePath}:{i + 1}: missing script asset for GUID {scriptGuid}");
+                        }
+                    }
+                }
+            }
+
+            Assert.IsEmpty(violations, "Scene missing-script violations:\n" + string.Join("\n", violations));
+        }
+
+        [Test]
+        public void SpecTestRefs_ResolveToExistingNUnitTests()
+        {
+            string packDir = ResolveExternalProjectPackDir();
+            if (string.IsNullOrEmpty(packDir))
+            {
+                Assert.Inconclusive("No external unity-project-* pack matched (set UNITY_PROJECT_PACK_DIR to enforce).");
+            }
+
+            string specsDir = Path.Combine(packDir, "designs", "specs");
+            if (!Directory.Exists(specsDir))
+            {
+                Assert.Inconclusive($"No designs/specs directory found in pack '{packDir}'.");
+            }
+
+            var referencedTests = new List<(string specName, string testRef)>();
+            foreach (string specFile in Directory.GetFiles(specsDir, "*.md"))
+            {
+                if (Path.GetFileName(specFile).StartsWith("_TEMPLATE", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (string testRef in ParseSpecTestRefs(File.ReadAllText(specFile)))
+                {
+                    referencedTests.Add((Path.GetFileName(specFile), testRef));
+                }
+            }
+
+            if (referencedTests.Count == 0)
+            {
+                Assert.Inconclusive("No editmode_tests/playmode_tests entries declared in specs.");
+            }
+
+            var discoveredTests = CollectLoadedNUnitTestNames();
+            var missing = new List<string>();
+            foreach (var item in referencedTests)
+            {
+                if (!discoveredTests.Contains(item.testRef))
+                {
+                    missing.Add($"{item.specName}: referenced test '{item.testRef}' not found in loaded NUnit assemblies.");
+                }
+            }
+
+            Assert.IsEmpty(missing, "Unresolved spec test_ref entries:\n" + string.Join("\n", missing));
+        }
+
+        private static string ResolveExternalProjectPackDir()
+        {
+            string envDir = Environment.GetEnvironmentVariable("UNITY_PROJECT_PACK_DIR");
+            if (!string.IsNullOrEmpty(envDir) && Directory.Exists(envDir)) return envDir;
+
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string pluginsRoot = Path.Combine(home, ".gemini", "config", "plugins");
+            if (!Directory.Exists(pluginsRoot)) return null;
+
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."))
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var wsRegex = new Regex(@"""workspacePath""\s*:\s*""([^""]+)""", RegexOptions.Compiled);
+
+            foreach (string pack in Directory.GetDirectories(pluginsRoot, "unity-project-*"))
+            {
+                string metaPath = Path.Combine(pack, "project.json");
+                if (!File.Exists(metaPath)) continue;
+                Match m = wsRegex.Match(File.ReadAllText(metaPath));
+                if (!m.Success) continue;
+                string ws = m.Groups[1].Value.Replace(@"\\", @"\");
+                try
+                {
+                    string normalized = Path.GetFullPath(ws)
+                        .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    if (string.Equals(normalized, projectRoot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return pack;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Ignore malformed workspace paths in unrelated packs.
+                }
+            }
+
+            return null;
+        }
+
+        private static IEnumerable<string> ParseSpecTestRefs(string mdText)
+        {
+            if (!mdText.StartsWith("---")) yield break;
+            string[] parts = mdText.Split(new[] { "---" }, 3, StringSplitOptions.None);
+            if (parts.Length < 3) yield break;
+
+            string activeKey = null;
+            foreach (string rawLine in parts[1].Split('\n'))
+            {
+                string line = rawLine.TrimEnd('\r');
+                string trimmed = line.Trim();
+                if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("#")) continue;
+
+                if (trimmed.StartsWith("- ") && (activeKey == "editmode_tests" || activeKey == "playmode_tests"))
+                {
+                    string item = trimmed.Substring(2).Trim().Trim('"', '\'');
+                    if (!string.IsNullOrEmpty(item)) yield return item;
+                    continue;
+                }
+
+                if (line.StartsWith(" ") || line.StartsWith("\t") || !line.Contains(":")) continue;
+
+                int idx = line.IndexOf(':');
+                string key = line.Substring(0, idx).Trim();
+                string val = line.Substring(idx + 1).Split(new[] { " #" }, StringSplitOptions.None)[0].Trim();
+                activeKey = key;
+
+                if ((key == "editmode_tests" || key == "playmode_tests") && val.StartsWith("[") && val.EndsWith("]"))
+                {
+                    string inner = val.Substring(1, val.Length - 2).Trim();
+                    if (!string.IsNullOrEmpty(inner))
+                    {
+                        foreach (string entry in inner.Split(','))
+                        {
+                            string clean = entry.Trim().Trim('"', '\'');
+                            if (!string.IsNullOrEmpty(clean)) yield return clean;
+                        }
+                    }
+                }
+            }
+        }
+
+        private static HashSet<string> CollectLoadedNUnitTestNames()
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try
+                {
+                    types = asm.GetTypes();
+                }
+                catch (ReflectionTypeLoadException ex)
+                {
+                    types = ex.Types.Where(t => t != null).ToArray();
+                }
+
+                foreach (Type t in types)
+                {
+                    foreach (MethodInfo method in t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static))
+                    {
+                        bool isTest = method.GetCustomAttributes(true).Any(a =>
+                        {
+                            string attrName = a.GetType().Name;
+                            return attrName == "TestAttribute" || attrName == "UnityTestAttribute" || attrName == "TestCaseAttribute";
+                        });
+                        if (!isTest) continue;
+
+                        names.Add(method.Name);
+                        names.Add($"{t.Name}.{method.Name}");
+                        if (!string.IsNullOrEmpty(t.FullName)) names.Add($"{t.FullName}.{method.Name}");
+                    }
+                }
+            }
+            return names;
+        }
+
     }
 }
