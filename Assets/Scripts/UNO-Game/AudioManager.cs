@@ -8,6 +8,8 @@ public class AudioManager : MonoBehaviour
 
     private const int SampleRate = 44100;
     public const string MutePrefKey = "UNO_SFX_Muted";
+    public const string SfxVolumePrefKey = "UNO_SFX_Volume";
+    public const float DefaultSfxVolume = 1f;
 
     [Header("Optional SFX Clip Overrides")]
     [SerializeField] private AudioClip cardPlayClip;
@@ -26,6 +28,7 @@ public class AudioManager : MonoBehaviour
     private readonly List<AudioClip> runtimeGeneratedClips = new List<AudioClip>();
 
     public bool IsMuted { get; private set; }
+    public float SfxVolume { get; private set; } = DefaultSfxVolume;
 
     public AudioClip CardPlayClip => cardPlayClip;
     public AudioClip CardDrawClip => cardDrawClip;
@@ -87,10 +90,12 @@ public class AudioManager : MonoBehaviour
         if (!initialized)
         {
             IsMuted = PlayerPrefs.GetInt(MutePrefKey, 0) == 1;
+            SfxVolume = GetSavedSfxVolume();
             initialized = true;
         }
 
         sfxSource.mute = IsMuted;
+        sfxSource.volume = SfxVolume;
         GenerateDefaultClips();
     }
 
@@ -203,9 +208,36 @@ public class AudioManager : MonoBehaviour
         if (sfxSource != null)
         {
             sfxSource.mute = muted;
+            sfxSource.volume = SfxVolume;
         }
         PlayerPrefs.SetInt(MutePrefKey, muted ? 1 : 0);
         PlayerPrefs.Save();
+    }
+
+    public void SetSfxVolume(float volume, bool saveImmediately = true)
+    {
+        EnsureInitialized();
+        SfxVolume = ClampVolume(volume);
+        if (sfxSource != null)
+        {
+            sfxSource.volume = SfxVolume;
+        }
+        PlayerPrefs.SetFloat(SfxVolumePrefKey, SfxVolume);
+        if (saveImmediately)
+        {
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static float ClampVolume(float volume)
+    {
+        if (float.IsNaN(volume)) return 0f;
+        return Mathf.Clamp01(volume);
+    }
+
+    public static float GetSavedSfxVolume()
+    {
+        return ClampVolume(PlayerPrefs.GetFloat(SfxVolumePrefKey, DefaultSfxVolume));
     }
 
     private void PlayClip(AudioClip clip, float volumeScale)
