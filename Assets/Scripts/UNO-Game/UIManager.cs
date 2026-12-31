@@ -45,6 +45,7 @@ public class UIManager : MonoBehaviour
     [SerializeField] int minAmountOfCard = 6;
     private float menuCardStep = 200f;
     private float menuScrollSpan = 2000f;
+    private float lastMenuContainerWidth = -1f;
     private float scrollOffset = 0f;
     private float menuWaveTime = 0f;
     private float currentMenuScrollSpeed = 90f;
@@ -261,6 +262,12 @@ public class UIManager : MonoBehaviour
     {
         if (MainMenuUIRef != null && !MainMenuUIRef.enabled) return;
 
+        if (canvasTransform != null && lastMenuContainerWidth > 0f &&
+            Mathf.Abs(canvasTransform.rect.width - lastMenuContainerWidth) > 1f)
+        {
+            InitializeMenuCards();
+        }
+
         StepMenuScroll(Time.deltaTime);
     }
 
@@ -304,6 +311,7 @@ public class UIManager : MonoBehaviour
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(canvasTransform);
         float containerWidth = canvasTransform.rect.width > 1f ? canvasTransform.rect.width : 1920f;
+        lastMenuContainerWidth = containerWidth;
 
         menuCardStep = Mathf.Max(20f, Mathf.Abs(xOffset) > 1f ? Mathf.Abs(xOffset) : measuredCardWidth);
         int targetCount = Mathf.Max(minAmountOfCard, Mathf.CeilToInt(containerWidth / menuCardStep) + 2);
