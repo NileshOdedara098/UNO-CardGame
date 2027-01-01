@@ -90,13 +90,13 @@ namespace UNOCardGame.Tests.PlayMode
             Assert.IsFalse(endCanvas.enabled, "EndScreen canvas should start hidden.");
 
             // Open Setup lobby
-            FindButton("/Canvas_Menu/Play").onClick.Invoke();
+            FindButton("/Canvas_Menu/SafeArea/Play").onClick.Invoke();
             yield return null;
             Assert.IsFalse(menuCanvas.enabled, "Main menu should hide after clicking Play.");
             Assert.IsTrue(setupCanvas.enabled, "Setup canvas should show after clicking Play.");
 
             // Start match
-            FindButton("/NumberAi/LobbyPanel/Go").onClick.Invoke();
+            FindButton("/NumberAi/SafeArea/LobbyPanel/Go").onClick.Invoke();
             yield return null;
             yield return null;
             Assert.IsFalse(setupCanvas.enabled, "Setup canvas should hide after clicking Go.");
@@ -108,7 +108,7 @@ namespace UNOCardGame.Tests.PlayMode
             GameObject rulesPanel = rulesTf.gameObject;
             Assert.IsFalse(rulesPanel.activeSelf, "RulesPanel should start closed.");
 
-            FindButton("/Gameplay/RulesBtn").onClick.Invoke();
+            FindButton("/Gameplay/SafeArea/RulesBtn").onClick.Invoke();
             yield return null;
             Assert.IsTrue(rulesPanel.activeSelf, "RulesPanel should open when RulesBtn is clicked.");
 
@@ -121,20 +121,20 @@ namespace UNOCardGame.Tests.PlayMode
             Assert.IsFalse(rulesPanel.activeSelf, "RulesPanel should close when CloseBtn is clicked.");
 
             // Pause & Resume
-            FindButton("/Gameplay/PauseBtn").onClick.Invoke();
+            FindButton("/Gameplay/SafeArea/PauseBtn").onClick.Invoke();
             yield return null;
             Assert.IsTrue(pauseCanvas.enabled, "Pause canvas should enable when PauseBtn is clicked.");
             Assert.AreEqual(0f, Time.timeScale, 0.001f, "Time.timeScale should be 0 while paused.");
 
-            FindButton("/Pause/PauseLobbyCard/Resume").onClick.Invoke();
+            FindButton("/Pause/SafeArea/PauseLobbyCard/Resume").onClick.Invoke();
             yield return null;
             Assert.IsFalse(pauseCanvas.enabled, "Pause canvas should hide on Resume.");
             Assert.AreEqual(1f, Time.timeScale, 0.001f, "Time.timeScale should restore to 1 on Resume.");
 
             // Return Home cleanly
-            FindButton("/Gameplay/PauseBtn").onClick.Invoke();
+            FindButton("/Gameplay/SafeArea/PauseBtn").onClick.Invoke();
             yield return null;
-            FindButton("/Pause/PauseLobbyCard/Home").onClick.Invoke();
+            FindButton("/Pause/SafeArea/PauseLobbyCard/Home").onClick.Invoke();
             yield return null;
             Assert.IsTrue(menuCanvas.enabled, "Main menu should restore when returning Home.");
             Assert.IsFalse(gameplayCanvas.enabled, "Gameplay canvas should disable when returning Home.");
@@ -154,8 +154,8 @@ namespace UNOCardGame.Tests.PlayMode
             Assert.AreEqual(1080f, scaler.referenceResolution.y, 0.1f);
 
             RectTransform menuRect = menuCanvas.GetComponent<RectTransform>();
-            Button playBtn = FindButton("/Canvas_Menu/Play");
-            Button exitBtn = FindButton("/Canvas_Menu/Exit");
+            Button playBtn = FindButton("/Canvas_Menu/SafeArea/Play");
+            Button exitBtn = FindButton("/Canvas_Menu/SafeArea/Exit");
 
             if (!Application.isEditor)
             {
